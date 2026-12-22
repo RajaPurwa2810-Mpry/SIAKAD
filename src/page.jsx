@@ -384,7 +384,7 @@ export default function App() {
           <div className="panel system">
             <h3>Status sistem</h3>
             <p>
-              Versi 0.2.0 · {data.demo ? "Simulasi sekolah" : "Akun sekolah"} · Revisi data {data.revision}
+              Versi 0.3.0 · MariaDB · {data.demo ? "Simulasi sekolah" : "Akun sekolah"} · Revisi data {data.revision}
             </p>
             <small>
               Periksa kelas kosong, undangan aktif, dan riwayat perubahan melalui Log aktivitas. Kode undangan
@@ -623,7 +623,7 @@ export default function App() {
           )}
           {modal === "info" && (
             <>
-              <p>Data sekolah ini fiktif. Setiap perubahan tersimpan di ruang demo pribadi.</p>
+              <p>Data sekolah ini fiktif. Setiap perubahan tersimpan di MariaDB lokal.</p>
               <ol>
                 <li>Di akun Guru, pilih Buat kelas. Pilih rombel atau buat kelas mandiri.</li>
                 <li>
@@ -635,7 +635,7 @@ export default function App() {
                 </li>
                 <li>Kirim jawaban, lalu kembali ke Guru dan buka Penilaian.</li>
                 <li>
-                  Akun Orang tua hanya terhubung ke Nadia Utami. Pemilihan profil siswa tidak mengubah
+                  Akun Orang tua mengikuti relasi wali di database. Pemilihan profil siswa tidak mengubah
                   hubungan wali.
                 </li>
               </ol>

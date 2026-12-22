@@ -1,66 +1,23 @@
-# Berbagi kode lewat GitHub
+# Kerja tim lewat GitHub Desktop
 
-## Raja sebagai pemilik proyek
+## Jika ada repositori versi 0.2
 
-1. Ekstrak ZIP. Buka folder yang langsung berisi package.json di VS Code. Buka Terminal lalu New Terminal. Pastikan Git dan Node.js 24 tersedia dengan git --version dan node --version.
-2. Buka https://github.com/new, beri nama siakad-pkl dan pilih Private. Buat repositori kosong tanpa README, lisensi, dan .gitignore tambahan. Berkas lokal sudah tersedia.
-3. Jalankan perintah berikut dari folder proyek. Ganti NAMA_AKUN dengan nama pengguna GitHub pemilik. Jika Git meminta identitas, atur nama dan email commit milikmu sesuai akun GitHub sebelum mengulang commit.
+1. Simpan pekerjaan lama dengan commit dan push. Cadangkan data/demo.sqlite terpisah bila ada.
+2. Pilih Current Branch, New Branch, beri nama fitur/mariadb. Buat dari main terbaru. Pilih Publish branch.
+3. Bandingkan versi 0.2 tim dengan isi paket 0.3. Pertahankan .git dan karya tim yang belum masuk paket ini. Salin perubahan yang sesuai ke direktori tempat package.json berada. Jangan menyalin folder induk ke dalam folder proyek.
+4. Hapus dari branch baru hanya modul lama yang telah digantikan setelah memastikan tidak ada pekerjaan teman yang tertinggal, yaitu db/demo.js, db/rancangan.sql, src/demo.js dan tests/tim.test.mjs. Arsipkan dokumen integrasi lama. Periksa .env lama secara lokal. Skrip setup tidak akan menimpa .env yang sudah ada.
+5. Ikuti docs/PINDAH.md jika ingin membawa data. Jalankan npm ci untuk memperbarui dependensi. Gunakan npm run setup, npm test dan npm run test:db. Coba npm start.
+6. Periksa Changes. Pastikan .gitignore, .env.example, migration, skrip dan package-lock.json ikut terkirim. Pastikan .env, data, transfer selain .gitkeep, file .sqlite dan node_modules tidak terlihat. File yang terlanjur dilacak perlu ditangani terpisah sebelum push.
+7. Isi Summary, misalnya “Integrasi MariaDB dan migrasi data 0.2”. Klik Commit to fitur/mariadb, Push origin, lalu buat pull request ke main.
 
-```bash
-git init -b main
-git add .
-git status
-```
+## Jika mulai dari nol
 
-Periksa daftar berkas. Pastikan src, db/rancangan.sql, docs, tests, package-lock.json, aplikasi.js dan .gitignore disertakan. Jangan teruskan bila ada .env asli, node_modules, data sekolah, database, kunci pribadi, atau kata sandi.
+Pilih File, New Repository di GitHub Desktop. Buat folder baru, lalu salin isi ZIP yang sudah diekstrak ke dalamnya. Periksa Changes, lakukan commit dan Publish repository dengan Keep this code private aktif. Di GitHub buka Settings, Collaborators, Add people.
 
-```bash
-git commit -m "SIAKAD 0.2.0 - keanggotaan kelas dan akses wali"
-git remote add origin https://github.com/NAMA_AKUN/siakad-pkl.git
-git push -u origin main
-```
+## Teman satu tim
 
-4. Ikuti autentikasi resmi GitHub bila diminta. Pada repositori buka Settings, Collaborators, Add people. Masukkan username teman, pastikan identitasnya benar dan undang. Minta teman menerima undangan.
-5. Jika repositori sudah dibuat atau berisi kode, gunakan git clone dahulu dan buat branch perubahan. Jangan memaksa push ke riwayat yang berbeda.
+Sesudah menerima undangan, buka File, Clone Repository. Pilih repositori dan lokasi lokal. Setelah clone, pilih branch yang benar. Jika pull request sudah digabung gunakan main. Ikuti README. Untuk pembaruan gunakan Fetch origin lalu Pull origin. Lakukan npm ci jika lockfile berubah. Jangan mengubah aplikasi.js secara manual. Edit src lalu npm run build sebelum commit.
 
-## Teman sebagai kolaborator
+## Aturan migrasi
 
-Setelah menerima undangan, gunakan Code lalu Download ZIP untuk mencoba sekali saja. Untuk kolaborasi, salin URL HTTPS dari Code dan jalankan langkah berikut.
-
-```bash
-git clone https://github.com/NAMA_AKUN/siakad-pkl.git
-cd siakad-pkl
-npm ci
-npm test
-npm start
-```
-
-Buka http://127.0.0.1:3000. Hentikan server dengan Ctrl+C. Database uji dibuat terpisah di setiap laptop. Melakukan clone tidak mengunduh data simulasi milik teman.
-
-## Perubahan berikutnya
-
-```bash
-git switch main
-git pull --ff-only origin main
-git switch -c fitur/login
-```
-
-Sesudah mengedit sumber, jalankan langkah berikut. Ganti nama branch dan pesan sesuai pekerjaan. Gunakan git status sebelum commit.
-
-```bash
-npm run build
-npm test
-git add .
-git status
-git commit -m "Tambah login berbasis sesi"
-git push -u origin fitur/login
-```
-
-Buka pull request ke main, minta teman memeriksa, lalu gabungkan setelah uji lulus. Jangan edit aplikasi.js manual saat konflik. Selesaikan konflik pada src, bangun ulang dan commit hasil build. Setelah perubahan digabung, kembali ke main lalu jalankan git pull --ff-only origin main. Ulangi npm ci jika package-lock.json berubah.
-
-Rujukan resmi GitHub
-
-- https://docs.github.com/en/get-started/start-your-journey/creating-a-repository-for-your-project-on-github
-- https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/inviting-collaborators-to-a-personal-repository
-- https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository
-- https://docs.github.com/en/get-started/using-github/github-flow
+Jangan edit migrasi lama setelah dipakai anggota lain. Tambah file baru, misalnya db/migrations/002_absensi.sql. Pilih nomor berikutnya yang belum dipakai. Gunakan DDL yang aman bila dijalankan ulang dan akhiri setiap pernyataan dengan titik koma di akhir baris. Hindari DELIMITER, trigger dan stored procedure pada pemroses ini. Lakukan backup sebelum menerapkan perubahan skema. Periksa perbedaan skema pada branch dan komunikasikan perubahan format cadangan.

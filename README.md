@@ -1,35 +1,49 @@
-# SIAKAD Tim 0.2.0
+# SIAKAD Tim 0.3.0 — MariaDB
 
-Prototipe SMS dan LMS satu sekolah fiktif. Untuk latihan dan pengembangan tim. Jangan memasukkan data siswa sungguhan atau menjalankan demo ini sebagai layanan publik.
+Aplikasi pengembangan lokal untuk satu sekolah fiktif. React mengirim permintaan ke Node.js. Server memakai MariaDB Connector/Node.js (`mariadb` 3.5.6) untuk membaca dan menulis tabel InnoDB. Pemilihan peran masih untuk simulasi. Gunakan data fiktif saja.
 
-## Pilih cara menjalankan
+**Jika ingin membawa data lama, siapkan berkasnya sebelum menjalankan aplikasi pertama kali.** Lihat [Pindah perangkat](docs/PINDAH.md). Jika tidak ada berkas transfer, instalasi baru otomatis membuat data contoh.
 
-| Kebutuhan | Langkah | Penyimpanan |
-| --- | --- | --- |
-| Coba langsung | Ekstrak seluruh ZIP lalu buka index.html di Chrome atau Edge. | localStorage di profil browser saat ini |
-| Demo dengan server | Pasang Node.js 24. Buka Mulai.bat di Windows atau jalankan npm start dari folder proyek. Buka http://127.0.0.1:3000. | SQLite otomatis di data/demo.sqlite |
-| Mengedit kode | Jalankan npm ci, npm test, lalu npm run dev. Perintah terakhir membangun UI dan menjalankan server. | SQLite lokal yang sama dengan npm start |
+## A. Windows dengan MariaDB yang sudah terpasang
 
-File aplikasi.js sudah disertakan. Paket ini dapat menjalankan npm start dengan Node.js 24 tanpa memasang dependensi tambahan. Setelah mengubah JS atau JSX, bangun ulang memakai npm run build lalu muat ulang halaman. Setelah mengubah server, hentikan proses dengan Ctrl+C dan jalankan kembali. Tidak ada pemantauan otomatis.
+1. Ekstrak ZIP atau clone lewat GitHub Desktop. Buka folder yang langsung memuat package.json.
+2. Siapkan [Node.js 24](https://nodejs.org/en/download) dan nyalakan [MariaDB Server](https://mariadb.org/download/). Versi uji 11.8.9. Jika memakai XAMPP, pastikan mesin di balik layanan MySQL benar-benar MariaDB. Apache tidak diperlukan.
+3. Buka **Mulai.bat**. Saat pertama kali, npm mengunduh dependensi. Isi port MariaDB, nama akun pengelola lokal dan sandi. Tekan Enter untuk memakai nilai bawaan yang ditampilkan. Ketikan sandi tidak muncul di layar.
+4. Buka http://127.0.0.1:3000 setelah alamat muncul di terminal. Untuk berhenti tekan Ctrl+C. Gunakan Mulai.bat lagi pada sesi berikutnya.
 
-Jika PowerShell memblokir npm.ps1, gunakan npm.cmd di terminal atau buka Command Prompt. Bila port 3000 terpakai, salin .env.example menjadi .env, pilih PORT lain, lalu gunakan node --env-file=.env server.js. Server hanya melayani komputer sendiri. Mode HTTP memerlukan API sehingga Live Server biasa tidak cukup.
+Perintah terminal yang setara dari direktori proyek berlaku juga untuk Linux dan macOS.
 
-## Uji kelas lama
+```bash
+npm ci
+npm run setup
+npm start
+```
 
-1. Operator menambah siswa fiktif pada X DKV 1. Guru membuka kelas lama Pemrograman Web, memilih Siswa, lalu Tambah siswa. Cari nama dan klik Tambah. Rombel asal tetap X DKV 1.
-2. Untuk menguji undangan, buka Basis Data di XI PPLG 2. Di tab Siswa pilih Kode & QR, tentukan durasi, buat kode lalu salin atau unduh gambarnya.
-3. Ganti ke Siswa, pilih Nadia Utami dari XI PPLG 1. Klik Gabung kelas, masukkan kode atau baca QR lalu tekan Gabung. Gunakan ruang dan penyimpanan yang sama pada kedua langkah.
-4. Untuk kelas tanpa rombel, pilih Buat kelas lalu Keanggotaan dan Mandiri. Gunakan tab Siswa untuk mengundang anggota.
-5. Ganti profil siswa ke Rangga, lalu buka Orang tua. Hanya hasil dan SPP Nadia yang tampil. Ini simulasi satu akun wali. Login sekolah masih harus dibuat.
-6. Lihat Status sistem dan Log aktivitas pada Super admin. Muat ulang untuk memperbarui jumlah setelah aktivitas di tab lain.
+Setup membuat database siakad_pkl, akun aplikasi khusus, .env, tabel, view, dan data awal. Sandi pengelola tidak disimpan oleh skrip. Akun aplikasi mendapat izin di database proyek saja. Jika admin hanya menerima login socket atau tidak dapat membuat akun, gunakan cara manual pada [Panduan pindah perangkat](docs/PINDAH.md). Jangan menyalin .env.example ke .env bila ingin memakai panduan interaktif.
 
-QR memuat teks kode, bukan tautan otomatis. Gunakan kamera dari tombol Pindai QR atau pilih gambar yang diunduh. Kode dan QR menggunakan tenggat yang sama. Jika kamera tidak tersedia, gunakan input manual. Akses di dua perangkat membutuhkan satu layanan dan data sekolah bersama. Instalasi baru, server lokal, berkas HTML, dan situs privat tidak saling menyinkronkan data.
+## B. Windows atau sistem lain dengan Docker Compose
 
-## Mulai bekerja bersama
+Pilih cara ini bila ingin memaketkan lingkungan aplikasi dan database bersama. Jalankan Docker Desktop dengan Linux containers, lalu klik **Mulai-Docker.bat** atau gunakan perintah berikut dari folder proyek.
 
-- [Panduan GitHub](docs/GITHUB.md) memuat proses unggah, undang teman, clone, pull dan peninjauan.
-- [Pembagian pekerjaan dan kontrak API](docs/INTEGRASI.md) memuat tahapan peralihan ke login dan data relasional.
-- [Rancangan SQL](db/rancangan.sql) adalah bahan pengembangan, tidak perlu diimpor untuk demo.
-- [Riwayat perubahan](CATATAN.md) membedakan rilis kode dari perubahan data.
+```bash
+docker compose up -d --build --wait
+```
 
-Sumber antarmuka ada di src/page.jsx, src/Undangan.jsx, src/Sampul.jsx dan style.css. Jangan menyunting aplikasi.js secara manual. File tersebut dihasilkan oleh esbuild. Lisensi pustaka ada di lisensi/.
+Buka http://127.0.0.1:3000. Perintah awal butuh internet. Docker membuat volume database dan kunci terpisah. Database tidak membuka port ke laptop lain. Tidak perlu menginstal Node.js atau MariaDB pada host. Hentikan dengan `docker compose down` tanpa opsi penghapusan volume. Jangan jalankan cara A dan B bersamaan di port 3000. Keduanya memakai database terpisah.
+
+## Memeriksa hasil
+
+- Buka http://127.0.0.1:3000/api/status untuk memeriksa koneksi. Jalankan `npm run db:check` atau `docker compose exec web npm run db:check` untuk versi mesin dan jumlah data.
+- Data contoh terdiri dari 187 siswa, 6 rombel, 6 kelas, 2 jawaban dan 1 nilai. Coba tambah satu siswa sebagai Operator. Muat ulang, cek jumlahnya, lalu buka kelas Guru yang memakai rombel tersebut.
+- `npm test` menjalankan 11 uji logika. `npm run test:db` menjalankan 4 uji integrasi pada database yang sudah diinisialisasi. Uji penulisan diakhiri rollback.
+- Untuk mengedit JSX, jalankan `npm run build` lalu muat ulang browser. Gunakan `npm run dev` bila ingin membangun ulang sekaligus memulai server. Hentikan server lama terlebih dahulu. Untuk Docker, jalankan ulang perintah build pada bagian B.
+- Buka aplikasi lewat alamat HTTP. Klik dua kali index.html atau Live Server biasa tidak menjalankan backend MariaDB.
+
+## Dokumen tim
+
+- [Struktur database, relasi dan urutan kode](docs/DATABASE.md)
+- [Diagram relasi dalam format SVG](docs/relasi.svg)
+- [Kueri contoh hanya baca](db/contoh-baca.sql)
+- [Pindah perangkat, impor SQLite, cadangan dan pemulihan](docs/PINDAH.md)
+- [Kerja tim dengan GitHub Desktop](docs/GITHUB.md)
+- [Riwayat revisi](CATATAN.md)

@@ -137,11 +137,11 @@ export const anakDemo = "Nadia Utami";
 export function members(s, c) {
   return Array.from(new Set([...(groupOf(s, c.group)?.students ?? []), ...(c.extra ?? [])]));
 }
-export function demoStudent(s, role, requested) {
-  if (role === "Orang tua") return anakDemo;
+export function demoStudent(s, role, requested, child = anakDemo) {
+  if (role === "Orang tua") return child;
   return s.groups.some((g) => g.students.includes(requested)) ? requested : anakDemo;
 }
-export function dashboard(s, role, student) {
+export function dashboard(s, role, student, child = anakDemo) {
   const stats = ["Yayasan", "Kepala sekolah", "Super admin"].includes(role) ? counts(s) : {};
   if (role === "Super admin") {
     stats["Undangan aktif"] = s.courses.filter(
@@ -153,22 +153,22 @@ export function dashboard(s, role, student) {
   const people =
     role === "Siswa" ? s.groups.flatMap((g) => g.students.map((name) => ({ name, group: g.name }))) : [];
   return {
-    s: view(s, role, student),
+    s: view(s, role, student, child),
     role,
-    student: demoStudent(s, role, student),
+    student: demoStudent(s, role, student, child),
     people,
     stats,
     serverTime: Date.now(),
     demo: true,
   };
 }
-export function view(s, role, student) {
+export function view(s, role, student, child = anakDemo) {
   const empty = { groups: [], courses: [], works: [], answers: [], payments: [], logs: [] };
   if (role === "Guru") return { ...s, payments: [], logs: [] };
   if (role === "Operator") return { ...empty, groups: s.groups };
   if (role === "Super admin") return { ...empty, logs: s.logs };
   if (role === "Siswa" || role === "Orang tua") {
-    if (role === "Orang tua") student = anakDemo;
+    if (role === "Orang tua") student = child;
     const courses = s.courses
       .filter((c) => members(s, c).includes(student))
       .map(({ id, name, group, art, archived }) => ({ id, name, group, art, archived }));

@@ -1,3 +1,11 @@
+# SIAKAD 0.3.0 · 22 Desember 2026
+
+- Permintaan tim PKL untuk mengganti penyimpanan demo SQLite dengan MariaDB. Versi server lokal memakai driver mariadb 3.5.6. Jalur browser langsung dinonaktifkan agar perubahan tidak terpencar.
+- Skema terdiri dari 15 tabel termasuk riwayat migrasi serta dua view. Nilai disimpan terpisah dari jawaban. Keanggotaan langsung dan rombel disatukan di view anggota_kelas.
+- Setup interaktif, Docker Compose, pemeriksaan koneksi, backup, pemulihan tujuan kosong, dan impor SQLite server 0.2. Rahasia dan data transfer dikecualikan dari Git.
+- Sebelas uji logika dan empat uji integrasi lulus. Alur API, restart, pemulihan ke database terpisah dan impor data lama diuji dengan MariaDB 11.8.9. Konfigurasi Compose divalidasi tanpa menjalankan container.
+- Pemilih profil tetap untuk demo. Tahap berikutnya mencakup login tim, identitas berdasarkan sesi, pembatasan guru per kelas, dan pengujian dua keluarga. Versi ini belum ditujukan untuk data sekolah asli.
+
 # SIAKAD 0.2.0
 
 22 Desember 2026. Revisi dari masukan uji coba versi 0.1.0.

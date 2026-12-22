@@ -1,17 +1,24 @@
 {
-  "name": "siakad-tim",
-  "version": "0.2.0",
+  "name": "siakad-mariadb",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "esbuild src/main.jsx --bundle --jsx=automatic --minify --outfile=aplikasi.js",
     "dev": "npm run build && node server.js",
-    "test": "node --test tests/*.mjs",
-    "start": "node server.js"
+    "test": "node --test tests/*.test.mjs",
+    "start": "node server.js",
+    "setup": "node scripts/setup.js",
+    "db:check": "node scripts/check.js",
+    "db:backup": "node scripts/data.js backup",
+    "db:restore": "node scripts/data.js restore",
+    "db:import": "node scripts/data.js import",
+    "test:db": "node --test tests/mariadb.integration.js"
   },
   "dependencies": {
     "jsqr": "1.4.0",
     "lucide-react": "1.31.0",
+    "mariadb": "3.5.6",
     "qrcode-generator": "2.0.4",
     "react": "19.2.6",
     "react-dom": "19.2.6"

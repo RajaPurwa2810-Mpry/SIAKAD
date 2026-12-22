@@ -1,13 +1,7 @@
-// Jalur tunggal untuk UI. Mode HTTP tidak pernah beralih ke data lokal saat API gagal.
-import { proses } from "./demo.js";
-const key = "siakad.lokal.v1";
+// Seluruh baca dan tulis wajib melalui API Node.js.
 export async function muat(input) {
-  if (location.protocol === "file:") {
-    const saved = JSON.parse(localStorage.getItem(key) || "null");
-    const { response, state } = proses(saved, input);
-    if (input.form) localStorage.setItem(key, JSON.stringify(state));
-    return response;
-  }
+  if (location.protocol === "file:")
+    throw Error("Buka server lewat Mulai.bat atau Docker, lalu akses http://127.0.0.1:3000.");
   const res = await fetch("/api/sekolah", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

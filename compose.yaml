@@ -1,0 +1,57 @@
+# Satu perintah untuk seluruh tim. Akses browser hanya dari laptop sendiri.
+services:
+  kunci:
+    image: node:24-bookworm-slim
+    volumes:
+      - kunci:/kunci
+    command:
+      - node
+      - -e
+      - |
+        const fs = require('node:fs');
+        const path = '/kunci/password';
+        if (!fs.existsSync(path)) fs.writeFileSync(path, require('node:crypto').randomBytes(32).toString('hex'), {flag:'wx', mode:0o444});
+  db:
+    image: mariadb:11.8
+    depends_on:
+      kunci:
+        condition: service_completed_successfully
+    environment:
+      MARIADB_DATABASE: siakad_pkl
+      MARIADB_USER: siakad_app
+      MARIADB_PASSWORD_FILE: /kunci/password
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - basis:/var/lib/mysql
+      - kunci:/kunci:ro
+    healthcheck:
+      test: ["CMD","healthcheck.sh","--connect","--innodb_initialized"]
+      interval: 4s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: siakad_pkl
+      DB_USER: siakad_app
+      DB_PASSWORD_FILE: /kunci/password
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - kunci:/kunci:ro
+      - ./transfer:/opt/siakad/transfer
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/api/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+volumes:
+  basis:
+  kunci:

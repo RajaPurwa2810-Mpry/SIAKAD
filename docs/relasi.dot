@@ -1,0 +1,40 @@
+digraph siakad {
+graph [bgcolor="white", rankdir=TB, nodesep=.26,ranksep=.38, pad=.12, fontname="DejaVu Sans", fontsize=15, fontcolor="#28476e", labelloc=t, labeljust=l, newrank=true]
+node [shape=box,style="rounded,filled",fontname="DejaVu Sans",fontsize=14,margin="0.14,0.1",color="#90abcb",fontcolor="#173658",fillcolor="#eef5ff"]
+edge [arrowsize=.65,penwidth=1.4,color="#6381a0"]
+subgraph cluster_1 {
+ label="A    Identitas dan keluarga" color="#cdddec" margin=16
+ a [label="akun"] w [label="akun (wali)"]
+ {rank=same; siswa w}
+ a -> siswa -> pembayaran
+ siswa -> wali_anak
+ w -> wali_anak
+}
+subgraph cluster_2 {
+ label="B    Keanggotaan kelas" color="#cdddec" margin=16
+ b [label="siswa"] g [label="akun (guru)"]
+ {rank=same; b rombel g}
+ b -> anggota_rombel
+ rombel -> anggota_rombel
+ rombel -> kelas [style=dashed]
+ g -> kelas
+ b -> anggota_tambahan
+ kelas -> anggota_tambahan
+ kelas -> undangan
+}
+subgraph cluster_3 {
+ label="C    Penilaian" color="#cdddec" margin=16
+ k [label="kelas"] s [label="siswa"] t [label="akun (guru)"]
+ {rank=same; k konten jawaban nilai}
+ {rank=same; s t}
+ k -> konten -> jawaban -> nilai
+ s -> jawaban
+ t -> nilai
+}
+{rank=same; a rombel}
+legend [shape=plaintext,style="",fontsize=13,label="Panah menuju tabel yang\lmenyimpan kunci asing.\l\lGaris putus-putus berarti\lrombel bersifat opsional.\l"]
+{rank=same; jawaban legend}
+nilai -> legend [style=invis]
+wali_anak -> s [style=invis]
+anggota_tambahan -> t [style=invis]
+}

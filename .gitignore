@@ -12,3 +12,9 @@ data/
 .DS_Store
 Thumbs.db
 .vscode/
+transfer/*
+!transfer/.gitkeep
+backups/
+*.backup.json
+*.sql.gz
+*.dump

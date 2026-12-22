@@ -1,0 +1,13 @@
+**
+!package.json
+!package-lock.json
+!index.html
+!style.css
+!favicon.svg
+!server.js
+!src/
+!src/**
+!db/
+!db/**
+!scripts/
+!scripts/**
