@@ -1,0 +1,14 @@
+node_modules/
+data/
+*.sqlite*
+*.db
+*.db-*
+*.env
+.env.*
+!.env.example
+*.log
+*.pem
+*.key
+.DS_Store
+Thumbs.db
+.vscode/

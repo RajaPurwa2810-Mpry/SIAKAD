@@ -1,0 +1,25 @@
+{
+  "name": "siakad-tim",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.jsx --bundle --jsx=automatic --minify --outfile=aplikasi.js",
+    "dev": "npm run build && node server.js",
+    "test": "node --test tests/*.mjs",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "jsqr": "1.4.0",
+    "lucide-react": "1.31.0",
+    "qrcode-generator": "2.0.4",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
