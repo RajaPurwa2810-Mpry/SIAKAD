@@ -3,9 +3,12 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { inflateRawSync } from "node:zlib";
 import { buatSumberSimulasi, muatFixtureMentah } from "../db/yayasan/sumber-simulasi.js";
+import { buatSumberMariaDb, bacaSnapshotYayasan } from "../db/yayasan/sumber-mariadb.js";
 import { ambilPilihan, hitungRingkasan, hitungDetailSekolah } from "../db/yayasan/hitung.js";
+import { buatHandlerYayasan } from "../db/yayasan/handler.js";
 import { buatServerPreviewYayasan } from "../scripts/preview-yayasan.js";
 
 // Pembaca arsip ZIP sederhana untuk memverifikasi keabsahan berkas .xlsx hasil ekspor.
@@ -302,6 +305,135 @@ test("Server HTTP preview Yayasan: endpoint JSON, validasi, detail, ekspor XLSX 
       const res = await fetch(`${base}${jalurTerlarang}`);
       assert.equal(res.status, 404, `${jalurTerlarang} wajib ditolak 404`);
     }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Adaptor MariaDB Yayasan: baca data asli live, konversi BigInt, data sebagian NULL, dan galat 503 tanpa fallback", async () => {
+  // Simulasikan koneksi MariaDB yang mengembalikan data live dari tabel sekolah + BIGINT
+  const koneksiPalsu = {
+    async query(sql) {
+      if (sql.includes("FROM yayasan_profil")) {
+        return [
+          {
+            versi: 1,
+            simulasi: 0,
+            mode_aktif: "asli",
+            nama: "Yayasan Nusantara",
+            skenario: "Data diambil langsung dari database MariaDB SIAKAD.",
+            zona_waktu: "Asia/Jakarta",
+            pilihan_sekolah: "semua",
+            pilihan_tahun_ajaran: "2026/2027",
+            pilihan_bulan: "",
+          },
+        ];
+      }
+      if (sql.includes("AS total_siswa")) {
+        return [
+          {
+            total_siswa: 187n,
+            total_guru: 1n,
+            total_rombel: 6n,
+            periode_aktif: "2026/2027 Ganjil",
+            nama_kepsek: "Budi Santoso",
+            tugas_wajib: 240n,
+            aktivitas_terakhir: "2026-12-23 03:00:00.000",
+            dibuat_pada: "2026-12-23 01:00:00.000",
+          },
+        ];
+      }
+      if (sql.includes("FROM yayasan_sekolah")) {
+        return [
+          { id: "smk", nama: "SMK Nusantara", jenjang: "SMK", kepala: "Budi Santoso", email: "", alamat: "" },
+        ];
+      }
+      if (sql.includes("FROM yayasan_rekap_tahunan")) {
+        return [];
+      }
+      if (sql.includes("FROM yayasan_laporan_bulanan")) {
+        return [];
+      }
+      if (sql.includes("FROM pembayaran")) {
+        return [
+          {
+            bulan: "2026-11",
+            jumlah_lunas: 1n,
+            total_rupiah: 250_000n,
+            rata_tarif: 250_000n,
+            tanggal_terakhir: "2026-11-05",
+          },
+        ];
+      }
+      if (sql.includes("FROM jawaban")) {
+        return [
+          {
+            bulan: "2026-12",
+            jawaban_masuk: 2n,
+            jawaban_dinilai: 1n,
+            total_skor: 90n,
+            terakhir: "2026-12-22 06:39:06.706",
+          },
+        ];
+      }
+      return [];
+    },
+  };
+
+  const snapshot = await bacaSnapshotYayasan(koneksiPalsu);
+  assert.equal(snapshot.jenis, "mariadb");
+  assert.equal(snapshot.ambilMetadata().simulasi, false);
+
+  // Bulan Desember 2026: akademik live (jawaban/nilai), kas & SPP kosong (NULL -> statusData sebagian)
+  const hasilDes = hitungRingkasan(snapshot, {
+    sekolah: "semua",
+    tahunAjaran: "2026/2027",
+    bulan: "2026-12",
+  });
+  assert.equal(hasilDes.simulasi, false);
+  assert.equal(hasilDes.siswaGuru.siswa, 187);
+  assert.equal(hasilDes.siswaGuru.guru, 1);
+  assert.equal(hasilDes.siswaGuru.rombel, 6);
+  assert.equal(typeof hasilDes.siswaGuru.siswa, "number");
+  assert.equal(hasilDes.statusData, "sebagian");
+  assert.equal(hasilDes.kas.saldoAkhir, null);
+  assert.equal(hasilDes.akademik.kehadiranPersen, null);
+  assert.equal(hasilDes.akademik.jawabanMasuk, 2);
+  assert.equal(hasilDes.akademik.jawabanDinilai, 1);
+  assert.equal(hasilDes.akademik.rataNilai, 90);
+
+  // Bulan November 2026: kas & SPP live dari tabel pembayaran
+  const hasilNov = hitungRingkasan(snapshot, {
+    sekolah: "semua",
+    tahunAjaran: "2026/2027",
+    bulan: "2026-11",
+  });
+  assert.equal(hasilNov.kas.pemasukan, 250_000);
+  assert.equal(hasilNov.kas.saldoAkhir, 250_000);
+  assert.equal(hasilNov.spp.lunas, 1);
+  assert.equal(hasilNov.spp.menunggak, 0);
+
+  // Uji handler HTTP saat MariaDB gagal terkoneksi: wajib 503, dilarang fallback ke data simulasi
+  const poolGagal = {
+    async getConnection() {
+      const err = new Error("connect ECONNREFUSED");
+      err.code = "ECONNREFUSED";
+      throw err;
+    },
+  };
+
+  const tanganiGagal = buatHandlerYayasan(buatSumberMariaDb(poolGagal));
+  const server = createServer(async (req, res) => {
+    await tanganiGagal(req, res);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/yayasan/ringkasan`);
+    assert.equal(res.status, 503);
+    const body = await res.json();
+    assert.ok(body.error.includes("MariaDB"));
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

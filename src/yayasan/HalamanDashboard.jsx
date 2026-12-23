@@ -1,6 +1,6 @@
 // Halaman utama Dashboard Yayasan:
-// Sapaan & posisi laporan, 4 kartu angka utama, panel Perlu perhatian,
-// opsi Ringkas/Lengkap, 4 visual utama (2 per baris di desktop), dan tabel Kondisi sekolah.
+// Berisi sapaan & posisi laporan, 4 kartu KPI utama, panel Perlu perhatian,
+// pilihan tampilan Ringkas/Lengkap, 4 visual grafik utama, dan tabel Kondisi sekolah.
 
 import {
   Building2,
@@ -29,6 +29,24 @@ import {
   GrafikStatusSpp,
 } from "./Grafik.jsx";
 
+/**
+ * Menyusun teks perubahan tahunan (misalnya "+126 siswa (+5,3%) vs 2025/2026").
+ */
+function formatPerubahanTahunan(delta, persen, tahunPembanding, satuan) {
+  if (!isAngka(delta)) return "Belum ada pembanding tahun lalu";
+  const tanda = delta > 0 ? "+" : "";
+  const bagianPersen = isAngka(persen) ? ` (${tanda}${formatPersen(persen)})` : "";
+  return `${tanda}${formatAngka(delta)} ${satuan}${bagianPersen} vs ${tahunPembanding}`;
+}
+
+/**
+ * Menentukan kelas warna perubahan positif (hijau) atau negatif (merah).
+ */
+function kelasPerubahanAngka(nilai) {
+  if (!isAngka(nilai)) return "";
+  return nilai >= 0 ? "y-teks-hijau" : "y-teks-merah";
+}
+
 export function HalamanDashboard({
   data,
   daftarSekolah,
@@ -46,16 +64,9 @@ export function HalamanDashboard({
   const modeTunggal = data.filter.sekolah !== "semua";
   const { kpi, kas, spp, grafik, kesimpulanOtomatis } = data;
 
-  const perubahanTeks = (delta, persen, tahunPembanding, satuan) => {
-    if (!isAngka(delta)) return "Belum ada pembanding tahun lalu";
-    const tanda = delta > 0 ? "+" : "";
-    const persenBagian = isAngka(persen) ? ` (${tanda}${formatPersen(persen)})` : "";
-    return `${tanda}${formatAngka(delta)} ${satuan}${persenBagian} vs ${tahunPembanding}`;
-  };
-
   return (
     <div className="y-konten-utama">
-      {/* 1. Sapaan, judul, posisi laporan & tombol cepat */}
+      {/* 1. Sapaan, judul, posisi laporan, dan tombol cepat */}
       <section className="y-hero-baris" aria-label="Ringkasan posisi laporan">
         <div>
           <p className="y-sapaan">Selamat datang, Pengurus Yayasan</p>
@@ -63,6 +74,7 @@ export function HalamanDashboard({
             <h1>Dashboard Yayasan</h1>
             {data.simulasi && <span className="y-badge y-badge-biru">Data simulasi</span>}
           </div>
+
           <div className="y-meta-baris">
             <span className="y-meta-butir">
               <Building2 size={16} />
@@ -73,7 +85,8 @@ export function HalamanDashboard({
             <span className="y-meta-butir">
               <CalendarCheck size={16} />
               <span>
-                Posisi laporan: <strong>{data.filter.tanggalPosisi}</strong> (periode contoh tertutup)
+                Posisi laporan: <strong>{data.filter.tanggalPosisi || "-"}</strong>
+                {data.simulasi ? " (periode contoh tertutup)" : ""}
               </span>
             </span>
             <span className="y-meta-butir">
@@ -100,22 +113,20 @@ export function HalamanDashboard({
               Lengkap
             </button>
           </div>
-          <button
-            type="button"
-            className="y-btn-utama"
-            onClick={() => onBukaMenu("laporan")}
-          >
+
+          <button type="button" className="y-btn-utama" onClick={() => onBukaMenu("laporan")}>
             <Download size={18} />
             Unduh laporan
           </button>
         </div>
       </section>
 
-      {/* 2. Filter Sekolah, Tahun ajaran, Bulan laporan */}
+      {/* 2. Filter Sekolah, Tahun ajaran, dan Bulan laporan */}
       {filterElemen}
 
-      {/* 3. Empat angka utama sejajar di desktop */}
+      {/* 3. Empat kartu angka utama sejajar di layar desktop */}
       <section className="y-kpi-grid" aria-label="Empat angka utama yayasan">
+        {/* Kartu 1: Jumlah Sekolah (atau Jumlah Rombel saat filter 1 sekolah) */}
         <button
           type="button"
           className="y-kpi-kartu"
@@ -134,11 +145,8 @@ export function HalamanDashboard({
           </span>
         </button>
 
-        <button
-          type="button"
-          className="y-kpi-kartu"
-          onClick={() => onBukaMenu("siswa-guru")}
-        >
+        {/* Kartu 2: Jumlah Siswa */}
+        <button type="button" className="y-kpi-kartu" onClick={() => onBukaMenu("siswa-guru")}>
           <div className="y-kpi-atas">
             <span>{kpi.siswa.judul}</span>
             <Users size={20} />
@@ -146,25 +154,19 @@ export function HalamanDashboard({
           <strong className="y-kpi-nilai">
             {formatAngka(kpi.siswa.nilai)} <small>{kpi.siswa.satuan}</small>
           </strong>
-          <span
-            className={`y-kpi-perubahan ${
-              isAngka(kpi.siswa.perubahan)
-                ? kpi.siswa.perubahan >= 0
-                  ? "y-teks-hijau"
-                  : "y-teks-merah"
-                : ""
-            }`}
-          >
-            {perubahanTeks(kpi.siswa.perubahan, kpi.siswa.perubahanPersen, kpi.siswa.tahunPembanding, "siswa")}
+          <span className={`y-kpi-perubahan ${kelasPerubahanAngka(kpi.siswa.perubahan)}`}>
+            {formatPerubahanTahunan(
+              kpi.siswa.perubahan,
+              kpi.siswa.perubahanPersen,
+              kpi.siswa.tahunPembanding,
+              "siswa",
+            )}
           </span>
           <span className="y-kpi-konteks">{kpi.siswa.konteks}</span>
         </button>
 
-        <button
-          type="button"
-          className="y-kpi-kartu"
-          onClick={() => onBukaMenu("siswa-guru")}
-        >
+        {/* Kartu 3: Jumlah Guru */}
+        <button type="button" className="y-kpi-kartu" onClick={() => onBukaMenu("siswa-guru")}>
           <div className="y-kpi-atas">
             <span>{kpi.guru.judul}</span>
             <UserCheck size={20} />
@@ -172,29 +174,24 @@ export function HalamanDashboard({
           <strong className="y-kpi-nilai">
             {formatAngka(kpi.guru.nilai)} <small>{kpi.guru.satuan}</small>
           </strong>
-          <span
-            className={`y-kpi-perubahan ${
-              isAngka(kpi.guru.perubahan)
-                ? kpi.guru.perubahan >= 0
-                  ? "y-teks-hijau"
-                  : "y-teks-merah"
-                : ""
-            }`}
-          >
-            {perubahanTeks(kpi.guru.perubahan, kpi.guru.perubahanPersen, kpi.guru.tahunPembanding, "guru")}
+          <span className={`y-kpi-perubahan ${kelasPerubahanAngka(kpi.guru.perubahan)}`}>
+            {formatPerubahanTahunan(
+              kpi.guru.perubahan,
+              kpi.guru.perubahanPersen,
+              kpi.guru.tahunPembanding,
+              "guru",
+            )}
           </span>
           <span className="y-kpi-konteks">{kpi.guru.konteks}</span>
         </button>
 
-        <button
-          type="button"
-          className="y-kpi-kartu"
-          onClick={() => onBukaMenu("keuangan")}
-        >
+        {/* Kartu 4: Saldo Kas Akhir */}
+        <button type="button" className="y-kpi-kartu" onClick={() => onBukaMenu("keuangan")}>
           <div className="y-kpi-atas">
             <span>{kpi.saldoKas.judul}</span>
             <Wallet size={20} />
           </div>
+
           {kpi.saldoKas.cakupan.lengkap ? (
             <>
               <strong className="y-kpi-nilai">{formatRupiahSingkat(kpi.saldoKas.nilai)}</strong>
@@ -237,7 +234,7 @@ export function HalamanDashboard({
         </button>
       </section>
 
-      {/* 4. Panel Perlu perhatian (maks 3 temuan + jumlah sisa + Lihat semua) */}
+      {/* 4. Panel Perlu Perhatian (maksimal 3 temuan + tautan lihat semua) */}
       <PanelPerhatian
         peringatan={data.peringatan}
         statusData={data.statusData}
@@ -246,7 +243,7 @@ export function HalamanDashboard({
         onLihatSemua={onBukaNotifikasi}
       />
 
-      {/* Mode Ringkas vs Lengkap */}
+      {/* 5. Konten Mode Ringkas atau Mode Lengkap */}
       {modeTampilan === "ringkas" ? (
         <section className="y-seksi" aria-label="Ringkasan tiga pertanyaan utama">
           <div className="y-seksi-kepala">
@@ -256,10 +253,15 @@ export function HalamanDashboard({
                 Jawaban langsung untuk tiga pertanyaan inti yayasan pada {data.filter.labelBulan}.
               </p>
             </div>
-            <button type="button" className="y-btn-sekunder" onClick={() => onUbahModeTampilan("lengkap")}>
+            <button
+              type="button"
+              className="y-btn-sekunder"
+              onClick={() => onUbahModeTampilan("lengkap")}
+            >
               Lihat grafik &amp; tabel lengkap
             </button>
           </div>
+
           <div className="y-ringkas-grid">
             <article className="y-ringkas-item">
               <h3>1. Keuangan &amp; defisit kas</h3>
@@ -268,6 +270,7 @@ export function HalamanDashboard({
                 Buka rincian keuangan <ArrowRight size={15} />
               </button>
             </article>
+
             <article className="y-ringkas-item">
               <h3>2. Tunggakan SPP siswa</h3>
               <p>{kesimpulanOtomatis.spp}</p>
@@ -275,6 +278,7 @@ export function HalamanDashboard({
                 Buka rincian SPP <ArrowRight size={15} />
               </button>
             </article>
+
             <article className="y-ringkas-item">
               <h3>3. Perkembangan jumlah siswa</h3>
               <p>{kesimpulanOtomatis.siswa}</p>
@@ -282,6 +286,7 @@ export function HalamanDashboard({
                 Buka rincian siswa &amp; guru <ArrowRight size={15} />
               </button>
             </article>
+
             <article className="y-ringkas-item">
               <h3>4. Kehadiran &amp; akademik</h3>
               <p>{kesimpulanOtomatis.akademik}</p>
@@ -293,7 +298,7 @@ export function HalamanDashboard({
         </section>
       ) : (
         <>
-          {/* 5. Baris pertama visual: kiri lebih lebar (garis 5 tahun), kanan donat / perbandingan */}
+          {/* Baris visual 1: Tren siswa 5 tahun (kiri) & Persebaran siswa (kanan) */}
           <div className="y-baris-visual y-baris-visual-1">
             <GrafikTrenSiswa
               tren={grafik.trenSiswa}
@@ -309,7 +314,7 @@ export function HalamanDashboard({
             />
           </div>
 
-          {/* 6. Baris kedua visual: kiri pemasukan/pengeluaran, kanan status SPP */}
+          {/* Baris visual 2: Arus kas bulanan (kiri) & Status pembayaran SPP (kanan) */}
           <div className="y-baris-visual y-baris-visual-2">
             <GrafikKasBulanan
               seri={grafik.kasBulanan}
@@ -326,7 +331,7 @@ export function HalamanDashboard({
             />
           </div>
 
-          {/* 7. Tabel Kondisi sekolah */}
+          {/* Tabel ringkasan kondisi operasional per sekolah */}
           <TabelKondisiSekolah
             daftar={data.tabelSekolah}
             periodeLabel={data.filter.labelBulan}

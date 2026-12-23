@@ -1,159 +1,297 @@
+// Logika aturan bisnis dan validasi setiap aksi perubahan data SIAKAD.
+// Digunakan oleh server (sebelum disimpan ke MariaDB) dan oleh pengujian unit otomatis.
+
 import { types, groupOf, members } from "./sekolah.js";
-export function check(ok, message = "Tindakan ini tidak tersedia untuk akun tersebut.") {
-  if (!ok) throw new Error(message);
+
+const DURASI_UNDANGAN_MENIT = [1, 5, 10, 15, 30, 60];
+const ALFABET_KODE_UNDANGAN = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 karakter tanpa huruf/angka mirip (I, O, 0, 1)
+
+/**
+ * Memastikan syarat terpenuhi. Jika tidak, melempar Error dengan pesan yang jelas.
+ */
+export function check(kondisi, pesan = "Tindakan ini tidak tersedia untuk akun tersebut.") {
+  if (!kondisi) {
+    throw new Error(pesan);
+  }
 }
-function field(v, max = 80) {
-  check(typeof v === "string" && v.trim() && v.trim().length <= max, "Lengkapi isian dengan benar.");
-  return v.trim();
+
+/**
+ * Memvalidasi isian teks agar tidak kosong dan tidak melebihi batas panjang karakter.
+ */
+function validasiTeks(nilai, panjangMaks = 80) {
+  const teksBersih = typeof nilai === "string" ? nilai.trim() : "";
+  check(teksBersih.length > 0 && teksBersih.length <= panjangMaks, "Lengkapi isian dengan benar.");
+  return teksBersih;
 }
+
+/**
+ * Membandingkan dua string tanpa membedakan huruf besar/kecil.
+ */
+function samaTanpaKapital(teksA, teksB) {
+  return teksA.toLowerCase() === teksB.toLowerCase();
+}
+
+/**
+ * Menghasilkan kode undangan acak sepanjang 8 karakter yang belum dipakai kelas lain.
+ */
+function buatKodeUndanganUnik(daftarKelas) {
+  let kode = "";
+
+  do {
+    const byteAcak = crypto.getRandomValues(new Uint8Array(8));
+    kode = Array.from(byteAcak, (angka) => ALFABET_KODE_UNDANGAN[angka % 32]).join("");
+  } while (daftarKelas.some((kelas) => kelas.invite?.code === kode));
+
+  return kode;
+}
+
+/**
+ * Menjalankan satu aksi perubahan pada objek state `s` sesuai peran pengguna dan data form.
+ * Jika valid, mencatat entri baru di `s.logs` dan mengembalikan pesan ringkas untuk ditampilkan ke pengguna.
+ */
 export function change(s, role, student, form) {
-  const id = () => crypto.randomUUID();
-  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
-  const course = s.courses.find((c) => c.id === form.course);
-  const work = s.works.find((w) => w.id === form.work && w.course === course?.id);
-  const now = new Date().toISOString();
-  let log = "";
+  const buatIdBaru = () => crypto.randomUUID();
+  const kelas = s.courses.find((item) => item.id === form.course);
+  const konten = s.works.find((item) => item.id === form.work && item.course === kelas?.id);
+  const waktuSekarang = new Date().toISOString();
+
+  let catatanLog = "";
+
   switch (form.action) {
+    // 1. Operator membuat rombel baru
     case "rombel": {
       check(role === "Operator");
-      const name = field(form.name, 35);
-      check(!s.groups.some((g) => same(g.name, name)), "Rombel sudah ada.");
-      s.groups.push({ id: id(), name, students: [] });
-      log = "Membuat rombel " + name;
+      const namaRombel = validasiTeks(form.name, 35);
+      const sudahAda = s.groups.some((rombel) => samaTanpaKapital(rombel.name, namaRombel));
+      check(!sudahAda, "Rombel sudah ada.");
+
+      s.groups.push({ id: buatIdBaru(), name: namaRombel, students: [] });
+      catatanLog = `Membuat rombel ${namaRombel}`;
       break;
     }
+
+    // 2. Operator menambahkan siswa baru ke dalam suatu rombel
     case "siswa": {
       check(role === "Operator");
-      const group = groupOf(s, form.group);
-      check(group);
-      const name = field(form.name, 50);
-      check(
-        !s.groups.some((g) => g.students.some((n) => same(n, name))),
-        "Nama demo sudah ada. Tambahkan pembeda pada nama.",
+      const rombel = groupOf(s, form.group);
+      check(rombel);
+
+      const namaSiswa = validasiTeks(form.name, 50);
+      const namaSudahDipakai = s.groups.some((grup) =>
+        grup.students.some((nama) => samaTanpaKapital(nama, namaSiswa)),
       );
-      group.students.push(name);
-      log = "Menambah siswa di " + group.name;
+      check(!namaSudahDipakai, "Nama demo sudah ada. Tambahkan pembeda pada nama.");
+
+      rombel.students.push(namaSiswa);
+      catatanLog = `Menambah siswa di ${rombel.name}`;
       break;
     }
+
+    // 3. Guru membuat kelas mandiri atau membuat kelas sekaligus untuk beberapa rombel
     case "kelas": {
       check(role === "Guru");
-      const name = field(form.name, 60);
+      const namaKelas = validasiTeks(form.name, 60);
+
       if (form.mode === "mandiri") {
-        check(
-          !s.courses.some((c) => !c.group && !c.archived && same(c.name, name)),
-          "Kelas mandiri dengan nama ini sudah aktif.",
+        const duplikatMandiri = s.courses.some(
+          (item) => !item.group && !item.archived && samaTanpaKapital(item.name, namaKelas),
         );
-        s.courses.unshift({ id: id(), name, group: "", archived: false, art: s.courses.length % 6 });
-        log = "Membuat kelas mandiri " + name;
+        check(!duplikatMandiri, "Kelas mandiri dengan nama ini sudah aktif.");
+
+        s.courses.unshift({
+          id: buatIdBaru(),
+          name: namaKelas,
+          group: "",
+          archived: false,
+          art: s.courses.length % 6,
+        });
+        catatanLog = `Membuat kelas mandiri ${namaKelas}`;
         break;
       }
+
+      const jumlahDipilihValid =
+        Array.isArray(form.groups) &&
+        form.groups.length > 0 &&
+        form.groups.length <= s.groups.length;
+      check(jumlahDipilihValid, "Pilih minimal satu rombel.");
+
+      const daftarRombelDipilih = [...new Set(form.groups)].map((groupId) => groupOf(s, groupId));
+      check(daftarRombelDipilih.every(Boolean));
+
+      const rombelDuplikat = daftarRombelDipilih.find((rombel) =>
+        s.courses.some(
+          (item) =>
+            item.group === rombel.id &&
+            samaTanpaKapital(item.name, namaKelas) &&
+            !item.archived,
+        ),
+      );
       check(
-        Array.isArray(form.groups) && form.groups.length > 0 && form.groups.length <= s.groups.length,
-        "Pilih minimal satu rombel.",
+        !rombelDuplikat,
+        `Kelas aktif sudah ada di ${rombelDuplikat?.name}. Batalkan pilihan rombel tersebut.`,
       );
-      const groups = [...new Set(form.groups)].map((g) => groupOf(s, g));
-      check(groups.every(Boolean));
-      const dup = groups.find((g) =>
-        s.courses.some((c) => c.group === g.id && same(c.name, name) && !c.archived),
-      );
-      check(!dup, "Kelas aktif sudah ada di " + dup?.name + ". Batalkan pilihan rombel tersebut.");
-      s.courses.unshift(
-        ...groups.map((g) => ({ name, id: id(), group: g.id, archived: false, art: s.courses.length % 6 })),
-      );
-      log = "Membuat kelas " + name + " untuk " + groups.map((g) => g.name).join(", ");
+
+      const kelasBaruList = daftarRombelDipilih.map((rombel) => ({
+        id: buatIdBaru(),
+        name: namaKelas,
+        group: rombel.id,
+        archived: false,
+        art: s.courses.length % 6,
+      }));
+      s.courses.unshift(...kelasBaruList);
+
+      const daftarNamaRombel = daftarRombelDipilih.map((rombel) => rombel.name).join(", ");
+      catatanLog = `Membuat kelas ${namaKelas} untuk ${daftarNamaRombel}`;
       break;
     }
+
+    // 4. Guru menambahkan siswa lintas rombel secara manual ke kelas aktif
     case "tambah": {
-      check(role === "Guru" && course && !course.archived);
-      const name = field(form.name, 50);
-      check(
-        s.groups.some((g) => g.students.includes(name)),
-        "Siswa belum terdaftar di sekolah.",
-      );
-      check(!members(s, course).includes(name), "Siswa sudah menjadi anggota.");
-      (course.extra ??= []).push(name);
-      log = "Menambahkan " + name + " ke " + course.name;
+      check(role === "Guru" && kelas && !kelas.archived);
+      const namaSiswa = validasiTeks(form.name, 50);
+      const terdaftarDiSekolah = s.groups.some((rombel) => rombel.students.includes(namaSiswa));
+      check(terdaftarDiSekolah, "Siswa belum terdaftar di sekolah.");
+      check(!members(s, kelas).includes(namaSiswa), "Siswa sudah menjadi anggota.");
+
+      if (!kelas.extra) kelas.extra = [];
+      kelas.extra.push(namaSiswa);
+      catatanLog = `Menambahkan ${namaSiswa} ke ${kelas.name}`;
       break;
     }
+
+    // 5. Guru mengaktifkan kode undangan sementara untuk kelas
     case "undang": {
-      check(role === "Guru" && course && !course.archived);
-      const minutes = Number(form.minutes);
-      check([1, 5, 10, 15, 30, 60].includes(minutes), "Pilih durasi yang tersedia.");
-      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-      let code = "";
-      do {
-        code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => alphabet[n % 32]).join("");
-      } while (s.courses.some((c) => c.invite?.code === code));
-      course.invite = { code, expires: Date.now() + minutes * 60000 };
-      log = "Mengaktifkan undangan " + course.name + " selama " + minutes + " menit";
+      check(role === "Guru" && kelas && !kelas.archived);
+      const durasiMenit = Number(form.minutes);
+      check(DURASI_UNDANGAN_MENIT.includes(durasiMenit), "Pilih durasi yang tersedia.");
+
+      const kodeBaru = buatKodeUndanganUnik(s.courses);
+      kelas.invite = {
+        code: kodeBaru,
+        expires: Date.now() + durasiMenit * 60_000,
+      };
+      catatanLog = `Mengaktifkan undangan ${kelas.name} selama ${durasiMenit} menit`;
       break;
     }
+
+    // 6. Guru menutup kode undangan kelas yang sedang aktif
     case "cabut": {
-      check(role === "Guru" && course && !course.archived && course.invite);
-      delete course.invite;
-      log = "Menutup undangan " + course.name;
+      check(role === "Guru" && kelas && !kelas.archived && kelas.invite);
+      delete kelas.invite;
+      catatanLog = `Menutup undangan ${kelas.name}`;
       break;
     }
+
+    // 7. Siswa bergabung ke kelas menggunakan kode undangan / hasil pindai QR
     case "gabung": {
-      check(role === "Siswa" && s.groups.some((g) => g.students.includes(student)));
-      const code = field(form.code, 24).replace(/[ -]/g, "").toUpperCase();
-      const room = s.courses.find((c) => !c.archived && c.invite?.code === code);
+      const siswaTerdaftar = s.groups.some((rombel) => rombel.students.includes(student));
+      check(role === "Siswa" && siswaTerdaftar);
+
+      const kodeBersih = validasiTeks(form.code, 24).replace(/[ -]/g, "").toUpperCase();
+      const kelasTujuan = s.courses.find(
+        (item) => !item.archived && item.invite?.code === kodeBersih,
+      );
+
       check(
-        room?.invite && room.invite.expires > Date.now(),
+        kelasTujuan?.invite && kelasTujuan.invite.expires > Date.now(),
         "Kode tidak valid atau sudah kedaluwarsa. Minta kode baru kepada guru.",
       );
-      check(!members(s, room).includes(student), "Kamu sudah menjadi anggota kelas ini.");
-      (room.extra ??= []).push(student);
-      log = student + " bergabung ke " + room.name;
+      check(!members(s, kelasTujuan).includes(student), "Kamu sudah menjadi anggota kelas ini.");
+
+      if (!kelasTujuan.extra) kelasTujuan.extra = [];
+      kelasTujuan.extra.push(student);
+      catatanLog = `${student} bergabung ke ${kelasTujuan.name}`;
       break;
     }
+
+    // 8. Guru mengarsipkan atau memulihkan kelas (pengarsipan otomatis membatalkan kode undangan)
     case "arsip": {
-      check(role === "Guru" && course);
-      check(
-        !course.archived ||
-          !s.courses.some((c) => !c.archived && c.group === course.group && same(c.name, course.name)),
-        "Kelas dengan nama dan rombel ini sudah aktif.",
-      );
-      course.archived = !course.archived;
-      delete course.invite;
-      log = (course.archived ? "Mengarsipkan " : "Memulihkan ") + course.name;
+      check(role === "Guru" && kelas);
+
+      if (kelas.archived) {
+        const adaKelasAktifSama = s.courses.some(
+          (item) =>
+            !item.archived &&
+            item.group === kelas.group &&
+            samaTanpaKapital(item.name, kelas.name),
+        );
+        check(!adaKelasAktifSama, "Kelas dengan nama dan rombel ini sudah aktif.");
+      }
+
+      kelas.archived = !kelas.archived;
+      delete kelas.invite;
+      catatanLog = `${kelas.archived ? "Mengarsipkan" : "Memulihkan"} ${kelas.name}`;
       break;
     }
+
+    // 9. Guru menerbitkan materi, kisi-kisi, tugas, atau ujian baru
     case "posting": {
-      check(role === "Guru" && course && !course.archived && types.includes(form.type));
-      const title = field(form.title);
-      const body = field(form.body, 5000);
-      const due = ["Tugas", "Ujian"].includes(form.type) && form.due ? field(form.due) : "";
-      check(!due || Date.parse(due) > Date.now(), "Pilih batas waktu yang akan datang.");
-      s.works.unshift({ id: id(), course: course.id, type: form.type, title, body, due });
-      log = "Menerbitkan " + form.type.toLowerCase() + " di " + course.name;
+      check(role === "Guru" && kelas && !kelas.archived && types.includes(form.type));
+      const judul = validasiTeks(form.title);
+      const isi = validasiTeks(form.body, 5000);
+      const adalahTugasAtauUjian = ["Tugas", "Ujian"].includes(form.type);
+      const tenggat = adalahTugasAtauUjian && form.due ? validasiTeks(form.due) : "";
+
+      check(!tenggat || Date.parse(tenggat) > Date.now(), "Pilih batas waktu yang akan datang.");
+
+      s.works.unshift({
+        id: buatIdBaru(),
+        course: kelas.id,
+        type: form.type,
+        title: judul,
+        body: isi,
+        due: tenggat,
+      });
+      catatanLog = `Menerbitkan ${form.type.toLowerCase()} di ${kelas.name}`;
       break;
     }
+
+    // 10. Siswa mengirim satu kali jawaban untuk tugas atau ujian
     case "jawab": {
-      check(role === "Siswa" && course && !course.archived && members(s, course).includes(student));
-      check(work && ["Tugas", "Ujian"].includes(work.type));
-      check(!work.due || Date.parse(work.due) > Date.now(), "Batas waktu sudah lewat.");
-      check(!s.answers.some((a) => a.work === work.id && a.student === student), "Jawaban sudah dikirim.");
-      s.answers.push({ work: work.id, student, answer: field(form.answer, 5000), grade: null, note: "" });
-      log = "Mengirim jawaban untuk " + work.title;
-      break;
-    }
-    case "nilai": {
-      check(role === "Guru" && work && course && !course.archived);
-      const a = s.answers.find((a) => a.work === work.id && a.student === form.target);
-      check(
-        a && /^\d{1,3}$/.test(field(form.grade, 3)) && Number(form.grade) <= 100,
-        "Masukkan nilai bulat 0 sampai 100.",
+      check(role === "Siswa" && kelas && !kelas.archived && members(s, kelas).includes(student));
+      check(konten && ["Tugas", "Ujian"].includes(konten.type));
+      check(!konten.due || Date.parse(konten.due) > Date.now(), "Batas waktu sudah lewat.");
+
+      const sudahPernahKirim = s.answers.some(
+        (item) => item.work === konten.id && item.student === student,
       );
-      const note = form.note?.trim() ? field(form.note, 500) : "";
-      log = (a.grade === null ? "Memberi" : "Mengubah") + " nilai untuk " + work.title;
-      a.grade = Number(form.grade);
-      a.note = note;
+      check(!sudahPernahKirim, "Jawaban sudah dikirim.");
+
+      s.answers.push({
+        work: konten.id,
+        student,
+        answer: validasiTeks(form.answer, 5000),
+        grade: null,
+        note: "",
+      });
+      catatanLog = `Mengirim jawaban untuk ${konten.title}`;
       break;
     }
+
+    // 11. Guru memberi atau mengubah nilai (0-100) serta catatan pada jawaban siswa
+    case "nilai": {
+      check(role === "Guru" && konten && kelas && !kelas.archived);
+      const jawabanSiswa = s.answers.find(
+        (item) => item.work === konten.id && item.student === form.target,
+      );
+
+      const nilaiTeks = jawabanSiswa ? validasiTeks(form.grade, 3) : "";
+      const nilaiValid = Boolean(jawabanSiswa) && /^\d{1,3}$/.test(nilaiTeks) && Number(nilaiTeks) <= 100;
+      check(nilaiValid, "Masukkan nilai bulat 0 sampai 100.");
+
+      const catatan = form.note?.trim() ? validasiTeks(form.note, 500) : "";
+      const kataKerja = jawabanSiswa.grade === null ? "Memberi" : "Mengubah";
+
+      jawabanSiswa.grade = Number(nilaiTeks);
+      jawabanSiswa.note = catatan;
+      catatanLog = `${kataKerja} nilai untuk ${konten.title}`;
+      break;
+    }
+
     default:
       throw new Error("Aksi tidak dikenal.");
   }
-  s.logs.unshift({ time: now, role, action: log });
-  return log;
+
+  s.logs.unshift({ time: waktuSekarang, role, action: catatanLog });
+  return catatanLog;
 }

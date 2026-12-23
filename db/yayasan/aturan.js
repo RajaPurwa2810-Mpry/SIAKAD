@@ -1,5 +1,5 @@
-// Ambang peringatan simulasi untuk modul Dashboard Yayasan.
-// Angka di bawah adalah usulan demo agar pengurus mudah menyepakati aturan final.
+// Ambang peringatan simulasi dan konstanta kalender untuk modul Dashboard Yayasan.
+// Angka ambang di bawah merupakan usulan demo agar pengurus mudah menyepakati aturan final.
 
 export const ATURAN_PERINGATAN = Object.freeze({
   kasDefisitBatas: 0, // Selisih kas < Rp0 (pengeluaran melebihi pemasukan)
@@ -42,19 +42,44 @@ export const AKHIR_BULAN = Object.freeze({
   "12": 31,
 });
 
-export function labelBulan(kodeBulan) {
-  if (typeof kodeBulan !== "string" || !/^\d{4}-\d{2}$/.test(kodeBulan)) return String(kodeBulan || "");
-  const [tahun, bln] = kodeBulan.split("-");
-  const nama = NAMA_BULAN_ID[bln] || bln;
-  return `${nama} ${tahun}`;
+const POLA_KODE_BULAN = /^\d{4}-\d{2}$/;
+
+/**
+ * Mengecek apakah sebuah tahun merupakan tahun kabisat (Februari berjumlah 29 hari).
+ */
+function adalahTahunKabisat(tahun) {
+  return (tahun % 4 === 0 && tahun % 100 !== 0) || tahun % 400 === 0;
 }
 
+/**
+ * Mengubah kode bulan "YYYY-MM" menjadi label bahasa Indonesia, misalnya "Desember 2026".
+ */
+export function labelBulan(kodeBulan) {
+  if (typeof kodeBulan !== "string" || !POLA_KODE_BULAN.test(kodeBulan)) {
+    return String(kodeBulan || "");
+  }
+
+  const [tahun, kodeBln] = kodeBulan.split("-");
+  const namaBulan = NAMA_BULAN_ID[kodeBln] || kodeBln;
+  return `${namaBulan} ${tahun}`;
+}
+
+/**
+ * Mengubah kode bulan "YYYY-MM" menjadi tanggal posisi akhir bulan, misalnya "31 Desember 2026".
+ */
 export function labelTanggalPosisi(kodeBulan) {
-  if (typeof kodeBulan !== "string" || !/^\d{4}-\d{2}$/.test(kodeBulan)) return "";
-  const [tahunStr, bln] = kodeBulan.split("-");
-  const tahun = Number(tahunStr);
-  let hari = AKHIR_BULAN[bln] || 30;
-  if (bln === "02" && ((tahun % 4 === 0 && tahun % 100 !== 0) || tahun % 400 === 0)) hari = 29;
-  const nama = NAMA_BULAN_ID[bln] || bln;
-  return `${hari} ${nama} ${tahun}`;
+  if (typeof kodeBulan !== "string" || !POLA_KODE_BULAN.test(kodeBulan)) {
+    return "";
+  }
+
+  const [tahunTeks, kodeBln] = kodeBulan.split("-");
+  const tahun = Number(tahunTeks);
+  let jumlahHari = AKHIR_BULAN[kodeBln] || 30;
+
+  if (kodeBln === "02" && adalahTahunKabisat(tahun)) {
+    jumlahHari = 29;
+  }
+
+  const namaBulan = NAMA_BULAN_ID[kodeBln] || kodeBln;
+  return `${jumlahHari} ${namaBulan} ${tahun}`;
 }

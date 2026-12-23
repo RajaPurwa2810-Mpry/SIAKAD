@@ -1,7 +1,11 @@
-// Lima menu fungsional lainnya untuk Dashboard Yayasan:
-// Data Sekolah (+ Detail Sekolah), Akademik, Siswa & Guru, Keuangan, dan Laporan (Pratinjau + PDF/Print + XLSX).
+// Lima halaman menu fungsional untuk Dashboard Yayasan:
+// 1. HalamanDataSekolah  : daftar unit sekolah, pencarian, filter jenjang, dan detail profil sekolah
+// 2. HalamanAkademik     : grafik batang horizontal per indikator + tabel angka pembentuk
+// 3. HalamanSiswaGuru    : kartu metrik siswa/guru/rombel, grafik tren, dan perbandingan sekolah
+// 4. HalamanKeuangan     : ringkasan arus kas 5 angka, tren bulanan, kas per sekolah, dan rincian SPP
+// 5. HalamanLaporan      : pratinjau cetak A4 (PDF) dan tombol unduh Excel (.xlsx) asli
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Search,
   ArrowLeft,
@@ -34,9 +38,49 @@ import {
   GrafikBatangHorizontal,
 } from "./Grafik.jsx";
 
+const LABEL_JENIS_LAPORAN = {
+  ringkasan: "Ringkasan Yayasan",
+  keuangan: "Keuangan & SPP",
+  akademik: "Akademik",
+  "siswa-guru": "Siswa & Guru",
+};
+
+const TAB_INDIKATOR_AKADEMIK = [
+  ["kehadiran", "Kehadiran"],
+  ["pengumpulan", "Pengumpulan tugas"],
+  ["dinilai", "Jawaban dinilai"],
+  ["nilai", "Rata-rata nilai"],
+];
+
+/**
+ * Mengembalikan kelas badge status operasional sekolah (merah / kuning / hijau).
+ */
+function kelasBadgeStatusSekolah(status) {
+  if (status === "penting" || status === "data-kurang") return "y-badge-merah";
+  if (status === "perlu-ditinjau") return "y-badge-kuning";
+  return "y-badge-hijau";
+}
+
+/**
+ * Mengembalikan kelas warna teks untuk angka selisih/perubahan (merah jika negatif, hijau jika positif/0).
+ */
+function kelasWarnaPerubahan(nilai) {
+  if (!isAngka(nilai)) return "";
+  return nilai < 0 ? "y-teks-merah" : "y-teks-hijau";
+}
+
+/**
+ * Mengembalikan kelas warna selisih kas termasuk kondisi belum tersedia (redup).
+ */
+function kelasWarnaSelisihKas(selisih) {
+  if (!isAngka(selisih)) return "y-teks-redup";
+  return selisih < 0 ? "y-teks-merah" : "y-teks-hijau";
+}
+
 // =========================================================================
 // 1. DATA SEKOLAH (Daftar + Pencarian + Filter Jenjang + Detail Sekolah)
 // =========================================================================
+
 export function HalamanDataSekolah({
   data,
   detailSekolah,
@@ -49,6 +93,7 @@ export function HalamanDataSekolah({
   const [cari, setCari] = useState("");
   const [filterJenjang, setFilterJenjang] = useState("semua");
 
+  // Tampilan rincian profil dan laporan khusus satu sekolah
   if (detailSekolah || sedangMuatDetail) {
     return (
       <div className="y-konten-utama">
@@ -58,6 +103,7 @@ export function HalamanDataSekolah({
         </button>
 
         {sedangMuatDetail && !detailSekolah && <p className="y-kosong">Memuat rincian sekolah…</p>}
+
         {galatDetail && (
           <div className="y-banner y-banner-merah" role="alert">
             <strong>Gagal memuat detail sekolah</strong>
@@ -74,17 +120,23 @@ export function HalamanDataSekolah({
                   <span className="y-badge y-badge-biru">{detailSekolah.profilSekolah.jenjang}</span>
                   {detailSekolah.simulasi && <span className="y-badge y-badge-kuning">Data simulasi</span>}
                 </div>
+
                 <div className="y-profil-meta">
                   <span>
-                    <User size={16} /> Kepala sekolah (fiktif):{" "}
+                    <User size={16} /> Kepala sekolah{detailSekolah.simulasi ? " (fiktif)" : ""}:{" "}
                     <strong>{detailSekolah.profilSekolah.kepala}</strong>
                   </span>
-                  <span>
-                    <MapPin size={16} /> {detailSekolah.profilSekolah.alamat}
-                  </span>
-                  <span>
-                    <Mail size={16} /> {detailSekolah.profilSekolah.email} (kontak contoh)
-                  </span>
+                  {detailSekolah.profilSekolah.alamat && (
+                    <span>
+                      <MapPin size={16} /> {detailSekolah.profilSekolah.alamat}
+                    </span>
+                  )}
+                  {detailSekolah.profilSekolah.email && (
+                    <span>
+                      <Mail size={16} /> {detailSekolah.profilSekolah.email}
+                      {detailSekolah.simulasi ? " (kontak contoh)" : ""}
+                    </span>
+                  )}
                   <span>
                     <Clock size={16} /> Diperbarui: {formatWaktuWib(detailSekolah.diperbaruiTerakhir)}
                   </span>
@@ -92,12 +144,14 @@ export function HalamanDataSekolah({
               </div>
             </section>
 
+            {/* 4 Kartu KPI sekolah */}
             <section className="y-kpi-grid" aria-label="Ringkasan angka sekolah">
               <div className="y-kpi-kartu y-kpi-statis">
                 <span className="y-kpi-atas">Jumlah rombel</span>
                 <strong className="y-kpi-nilai">{formatAngka(detailSekolah.siswaGuru.rombel)} rombel</strong>
                 <span className="y-kpi-konteks">Tahun ajaran {detailSekolah.filter.tahunAjaran}</span>
               </div>
+
               <div className="y-kpi-kartu y-kpi-statis">
                 <span className="y-kpi-atas">Siswa</span>
                 <strong className="y-kpi-nilai">{formatAngka(detailSekolah.siswaGuru.siswa)} siswa</strong>
@@ -107,6 +161,7 @@ export function HalamanDataSekolah({
                     : "Belum ada pembanding"}
                 </span>
               </div>
+
               <div className="y-kpi-kartu y-kpi-statis">
                 <span className="y-kpi-atas">Guru &amp; rasio</span>
                 <strong className="y-kpi-nilai">{formatAngka(detailSekolah.siswaGuru.guru)} guru</strong>
@@ -115,6 +170,7 @@ export function HalamanDataSekolah({
                   {formatDesimal(detailSekolah.siswaGuru.rataSiswaPerRombel)}
                 </span>
               </div>
+
               <div className="y-kpi-kartu y-kpi-statis">
                 <span className="y-kpi-atas">Saldo kas akhir ({detailSekolah.filter.labelBulan})</span>
                 <strong className="y-kpi-nilai">
@@ -152,16 +208,16 @@ export function HalamanDataSekolah({
                   <dt>Kehadiran</dt>
                   <dd>{formatPersen(detailSekolah.akademik.kehadiranPersen)}</dd>
                   <small>
-                    {formatAngka(detailSekolah.akademik.hadir)} / {formatAngka(detailSekolah.akademik.kesempatanHadir)}{" "}
-                    kesempatan hadir
+                    {formatAngka(detailSekolah.akademik.hadir)} /{" "}
+                    {formatAngka(detailSekolah.akademik.kesempatanHadir)} kesempatan hadir
                   </small>
                 </div>
                 <div>
                   <dt>Pengumpulan tugas</dt>
                   <dd>{formatPersen(detailSekolah.akademik.pengumpulanPersen)}</dd>
                   <small>
-                    {formatAngka(detailSekolah.akademik.jawabanMasuk)} / {formatAngka(detailSekolah.akademik.tugasWajib)}{" "}
-                    tugas wajib
+                    {formatAngka(detailSekolah.akademik.jawabanMasuk)} /{" "}
+                    {formatAngka(detailSekolah.akademik.tugasWajib)} tugas wajib
                   </small>
                 </div>
                 <div>
@@ -206,15 +262,16 @@ export function HalamanDataSekolah({
     );
   }
 
+  // Tampilan daftar kartu semua sekolah dengan pencarian dan filter jenjang
   const daftar = data?.tabelSekolah || [];
-  const tersaring = daftar.filter((s) => {
-    const cocokJenjang = filterJenjang === "semua" || s.jenjang === filterJenjang;
-    const kata = cari.trim().toLowerCase();
+  const kataBersih = cari.trim().toLowerCase();
+  const daftarTersaring = daftar.filter((sekolah) => {
+    const cocokJenjang = filterJenjang === "semua" || sekolah.jenjang === filterJenjang;
     const cocokCari =
-      !kata ||
-      s.nama.toLowerCase().includes(kata) ||
-      s.jenjang.toLowerCase().includes(kata) ||
-      s.kepala.toLowerCase().includes(kata);
+      !kataBersih ||
+      sekolah.nama.toLowerCase().includes(kataBersih) ||
+      sekolah.jenjang.toLowerCase().includes(kataBersih) ||
+      sekolah.kepala.toLowerCase().includes(kataBersih);
     return cocokJenjang && cocokCari;
   });
 
@@ -239,70 +296,65 @@ export function HalamanDataSekolah({
             onChange={(e) => setCari(e.target.value)}
           />
         </label>
+
         <div className="y-jenjang-pil" role="group" aria-label="Saring berdasarkan jenjang">
-          {["semua", "SMK", "SMA", "SMP", "SD"].map((j) => (
+          {["semua", "SMK", "SMA", "SMP", "SD"].map((jenjang) => (
             <button
-              key={j}
+              key={jenjang}
               type="button"
               className="y-btn-pil"
-              aria-pressed={filterJenjang === j}
-              onClick={() => setFilterJenjang(j)}
+              aria-pressed={filterJenjang === jenjang}
+              onClick={() => setFilterJenjang(jenjang)}
             >
-              {j === "semua" ? "Semua jenjang" : j}
+              {jenjang === "semua" ? "Semua jenjang" : jenjang}
             </button>
           ))}
         </div>
       </section>
 
-      {!tersaring.length ? (
+      {daftarTersaring.length === 0 ? (
         <p className="y-kosong">Sekolah tidak ditemukan dengan kata kunci atau jenjang tersebut.</p>
       ) : (
         <div className="y-sekolah-grid">
-          {tersaring.map((s) => (
-            <article key={s.id} className="y-kartu-unit">
+          {daftarTersaring.map((sekolah) => (
+            <article key={sekolah.id} className="y-kartu-unit">
               <div className="y-kartu-unit-atas">
                 <div>
-                  <span className="y-badge y-badge-biru">{s.jenjang}</span>
-                  <h2>{s.nama}</h2>
-                  <p className="y-subjudul">Kepala sekolah (fiktif): {s.kepala}</p>
+                  <span className="y-badge y-badge-biru">{sekolah.jenjang}</span>
+                  <h2>{sekolah.nama}</h2>
+                  <p className="y-subjudul">
+                    Kepala sekolah{data?.simulasi ? " (fiktif)" : ""}: {sekolah.kepala}
+                  </p>
                 </div>
-                <span
-                  className={`y-badge ${
-                    s.status === "penting" || s.status === "data-kurang"
-                      ? "y-badge-merah"
-                      : s.status === "perlu-ditinjau"
-                        ? "y-badge-kuning"
-                        : "y-badge-hijau"
-                  }`}
-                >
-                  {s.labelStatus}
+                <span className={`y-badge ${kelasBadgeStatusSekolah(sekolah.status)}`}>
+                  {sekolah.labelStatus}
                 </span>
               </div>
 
               <dl className="y-unit-angka">
                 <div>
                   <dt>Siswa</dt>
-                  <dd>{formatAngka(s.siswa)}</dd>
+                  <dd>{formatAngka(sekolah.siswa)}</dd>
                 </div>
                 <div>
                   <dt>Guru</dt>
-                  <dd>{formatAngka(s.guru)}</dd>
+                  <dd>{formatAngka(sekolah.guru)}</dd>
                 </div>
                 <div>
                   <dt>Rombel</dt>
-                  <dd>{formatAngka(s.rombel)}</dd>
+                  <dd>{formatAngka(sekolah.rombel)}</dd>
                 </div>
                 <div>
                   <dt>Kehadiran</dt>
-                  <dd>{formatPersen(s.kehadiranPersen)}</dd>
+                  <dd>{formatPersen(sekolah.kehadiranPersen)}</dd>
                 </div>
               </dl>
 
-              <p className="y-unit-status-teks">{s.alasanStatus}</p>
+              <p className="y-unit-status-teks">{sekolah.alasanStatus}</p>
 
               <div className="y-kartu-unit-bawah">
-                <small>Diperbarui: {formatWaktuWib(s.diperbaruiPada)}</small>
-                <button type="button" className="y-btn-sekunder" onClick={() => onBukaDetail(s.id)}>
+                <small>Diperbarui: {formatWaktuWib(sekolah.diperbaruiPada)}</small>
+                <button type="button" className="y-btn-sekunder" onClick={() => onBukaDetail(sekolah.id)}>
                   Buka detail <ArrowRight size={16} />
                 </button>
               </div>
@@ -315,16 +367,18 @@ export function HalamanDataSekolah({
 }
 
 // =========================================================================
-// 2. AKADEMIK (Grafik batang horizontal + indikator + rumus bahasa awam)
+// 2. AKADEMIK (Grafik Batang Horizontal + Indikator + Penjelasan Rumus)
 // =========================================================================
+
 export function HalamanAkademik({ data }) {
   const [indikator, setIndikator] = useState("kehadiran");
+
   if (!data) return null;
 
   const ak = data.akademik;
   const aktif = ak.cakupan.lengkap ? ak : ak.subtotalTersedia;
 
-  const definisi = {
+  const definisiIndikator = {
     kehadiran: {
       judul: "Tingkat kehadiran siswa",
       satuan: "%",
@@ -428,7 +482,7 @@ export function HalamanAkademik({ data }) {
     },
   };
 
-  const dipilih = definisi[indikator];
+  const dipilih = definisiIndikator[indikator];
 
   return (
     <div className="y-konten-utama">
@@ -445,13 +499,9 @@ export function HalamanAkademik({ data }) {
             <h2>Pilih indikator akademik</h2>
             <p className="y-subjudul">{data.kesimpulanOtomatis.akademik}</p>
           </div>
+
           <div className="y-tab-baris" role="tablist" aria-label="Pilih indikator akademik">
-            {[
-              ["kehadiran", "Kehadiran"],
-              ["pengumpulan", "Pengumpulan tugas"],
-              ["dinilai", "Jawaban dinilai"],
-              ["nilai", "Rata-rata nilai"],
-            ].map(([kode, label]) => (
+            {TAB_INDIKATOR_AKADEMIK.map(([kode, label]) => (
               <button
                 key={kode}
                 type="button"
@@ -469,7 +519,8 @@ export function HalamanAkademik({ data }) {
         <div className="y-sorotan-angka">
           <div>
             <small>
-              {dipilih.judul} {!ak.cakupan.lengkap && !ak.cakupan.kosong ? `(${ak.cakupan.label})` : "(gabungan berbobot)"}
+              {dipilih.judul}{" "}
+              {!ak.cakupan.lengkap && !ak.cakupan.kosong ? `(${ak.cakupan.label})` : "(gabungan berbobot)"}
             </small>
             <strong className="y-angka-besar">
               {isAngka(dipilih.nilaiGabungan)
@@ -479,6 +530,7 @@ export function HalamanAkademik({ data }) {
                 : "Belum ada data"}
             </strong>
           </div>
+
           <div>
             <p>
               <strong>Angka pembentuk:</strong> {dipilih.pembentukGabungan}
@@ -500,9 +552,10 @@ export function HalamanAkademik({ data }) {
             <strong>Cara membaca indikator ini</strong>
             <p>{dipilih.rumus}</p>
             <p>
-              Sekolah yang berada di bawah ambang simulasi ditandai untuk <strong>pengecekan bersama pihak sekolah</strong>{" "}
-              (misalnya mengecek kegiatan, pencatatan absensi, atau kendala belajar), bukan untuk menyalahkan guru atau
-              siswa maupun menentukan peringkat sekolah terbaik lintas jenjang.
+              Sekolah yang berada di bawah {data.simulasi ? "ambang simulasi" : "ambang batas"} ditandai untuk{" "}
+              <strong>pengecekan bersama pihak sekolah</strong> (misalnya mengecek kegiatan, pencatatan absensi, atau
+              kendala belajar), bukan untuk menyalahkan guru atau siswa maupun menentukan peringkat sekolah terbaik
+              lintas jenjang.
             </p>
           </div>
         </div>
@@ -522,32 +575,32 @@ export function HalamanAkademik({ data }) {
               </tr>
             </thead>
             <tbody>
-              {ak.perSekolah.map((s) => (
-                <tr key={s.id}>
+              {ak.perSekolah.map((sekolah) => (
+                <tr key={sekolah.id}>
                   <td>
-                    <strong>{s.nama}</strong>
+                    <strong>{sekolah.nama}</strong>
                   </td>
                   <td className="y-kanan y-angka">
-                    {formatPersen(s.kehadiranPersen)}
+                    {formatPersen(sekolah.kehadiranPersen)}
                     <small>
-                      {formatAngka(s.hadir)} / {formatAngka(s.kesempatanHadir)}
+                      {formatAngka(sekolah.hadir)} / {formatAngka(sekolah.kesempatanHadir)}
                     </small>
                   </td>
                   <td className="y-kanan y-angka">
-                    {formatPersen(s.pengumpulanPersen)}
+                    {formatPersen(sekolah.pengumpulanPersen)}
                     <small>
-                      {formatAngka(s.jawabanMasuk)} / {formatAngka(s.tugasWajib)}
+                      {formatAngka(sekolah.jawabanMasuk)} / {formatAngka(sekolah.tugasWajib)}
                     </small>
                   </td>
                   <td className="y-kanan y-angka">
-                    {formatPersen(s.proporsiDinilaiPersen)}
+                    {formatPersen(sekolah.proporsiDinilaiPersen)}
                     <small>
-                      {formatAngka(s.jawabanDinilai)} / {formatAngka(s.jawabanMasuk)}
+                      {formatAngka(sekolah.jawabanDinilai)} / {formatAngka(sekolah.jawabanMasuk)}
                     </small>
                   </td>
                   <td className="y-kanan y-angka">
-                    {formatDesimal(s.rataNilai)}
-                    <small>Skor {formatAngka(s.totalSkor)}</small>
+                    {formatDesimal(sekolah.rataNilai)}
+                    <small>Skor {formatAngka(sekolah.totalSkor)}</small>
                   </td>
                 </tr>
               ))}
@@ -560,10 +613,12 @@ export function HalamanAkademik({ data }) {
 }
 
 // =========================================================================
-// 3. SISWA & GURU
+// 3. SISWA & GURU (KPI Tahunan, Rasio, Grafik Tren, & Tabel Perbandingan)
 // =========================================================================
+
 export function HalamanSiswaGuru({ data, daftarSekolah }) {
   if (!data) return null;
+
   const sg = data.siswaGuru;
   const modeTunggal = data.filter.sekolah !== "semua";
 
@@ -586,6 +641,7 @@ export function HalamanSiswaGuru({ data, daftarSekolah }) {
               : "Belum ada pembanding"}
           </span>
         </div>
+
         <div className="y-kpi-kartu y-kpi-statis">
           <span className="y-kpi-atas">Jumlah guru</span>
           <strong className="y-kpi-nilai">{formatAngka(sg.guru)} guru</strong>
@@ -595,11 +651,13 @@ export function HalamanSiswaGuru({ data, daftarSekolah }) {
               : `Tahun ajaran ${sg.tahunAjaran}`}
           </span>
         </div>
+
         <div className="y-kpi-kartu y-kpi-statis">
           <span className="y-kpi-atas">Jumlah rombel</span>
           <strong className="y-kpi-nilai">{formatAngka(sg.rombel)} rombel</strong>
           <span className="y-kpi-konteks">Rata-rata isi: {formatDesimal(sg.rataSiswaPerRombel)} siswa/rombel</span>
         </div>
+
         <div className="y-kpi-kartu y-kpi-statis">
           <span className="y-kpi-atas">Rasio siswa per guru</span>
           <strong className="y-kpi-nilai">1 : {formatDesimal(sg.rasioSiswaGuru)}</strong>
@@ -638,26 +696,22 @@ export function HalamanSiswaGuru({ data, daftarSekolah }) {
               </tr>
             </thead>
             <tbody>
-              {sg.perSekolah.map((s) => (
-                <tr key={s.id}>
+              {sg.perSekolah.map((sekolah) => (
+                <tr key={sekolah.id}>
                   <td>
-                    <strong>{s.nama}</strong>
-                    <small>{s.jenjang}</small>
+                    <strong>{sekolah.nama}</strong>
+                    <small>{sekolah.jenjang}</small>
                   </td>
-                  <td className="y-kanan y-angka">{formatAngka(s.siswa)}</td>
-                  <td
-                    className={`y-kanan y-angka ${
-                      isAngka(s.siswaDelta) ? (s.siswaDelta < 0 ? "y-teks-merah" : "y-teks-hijau") : ""
-                    }`}
-                  >
-                    {isAngka(s.siswaDelta)
-                      ? `${s.siswaDelta >= 0 ? "+" : ""}${formatAngka(s.siswaDelta)} (${s.siswaDelta >= 0 ? "+" : ""}${formatPersen(s.siswaDeltaPersen)})`
+                  <td className="y-kanan y-angka">{formatAngka(sekolah.siswa)}</td>
+                  <td className={`y-kanan y-angka ${kelasWarnaPerubahan(sekolah.siswaDelta)}`}>
+                    {isAngka(sekolah.siswaDelta)
+                      ? `${sekolah.siswaDelta >= 0 ? "+" : ""}${formatAngka(sekolah.siswaDelta)} (${sekolah.siswaDelta >= 0 ? "+" : ""}${formatPersen(sekolah.siswaDeltaPersen)})`
                       : "Belum ada data"}
                   </td>
-                  <td className="y-kanan y-angka">{formatAngka(s.guru)}</td>
-                  <td className="y-kanan y-angka">{formatAngka(s.rombel)}</td>
-                  <td className="y-kanan y-angka">1 : {formatDesimal(s.rasioSiswaGuru)}</td>
-                  <td className="y-kanan y-angka">{formatDesimal(s.rataSiswaPerRombel)} siswa</td>
+                  <td className="y-kanan y-angka">{formatAngka(sekolah.guru)}</td>
+                  <td className="y-kanan y-angka">{formatAngka(sekolah.rombel)}</td>
+                  <td className="y-kanan y-angka">1 : {formatDesimal(sekolah.rasioSiswaGuru)}</td>
+                  <td className="y-kanan y-angka">{formatDesimal(sekolah.rataSiswaPerRombel)} siswa</td>
                 </tr>
               ))}
             </tbody>
@@ -671,8 +725,10 @@ export function HalamanSiswaGuru({ data, daftarSekolah }) {
 // =========================================================================
 // 4. KEUANGAN & RINCIAN SPP
 // =========================================================================
+
 export function HalamanKeuangan({ data, fokusBagian }) {
   if (!data) return null;
+
   const { kas, spp } = data;
   const kasAktif = kas.cakupan.lengkap ? kas : kas.subtotalTersedia;
   const sppAktif = spp.cakupan.lengkap ? spp : spp.subtotalTersedia;
@@ -682,8 +738,10 @@ export function HalamanKeuangan({ data, fokusBagian }) {
       <div className="y-halaman-kepala">
         <h1>Keuangan &amp; SPP</h1>
         <p className="y-subjudul">
-          Posisi kas dan tagihan SPP untuk {data.filter.namaCakupan} pada {data.filter.labelBulan} (data simulasi, tanpa
-          transaksi nyata maupun rincian pribadi siswa).
+          Posisi kas dan tagihan SPP untuk {data.filter.namaCakupan} pada {data.filter.labelBulan}
+          {data.simulasi
+            ? " (data simulasi, tanpa transaksi nyata maupun rincian pribadi siswa)."
+            : "."}
         </p>
       </div>
 
@@ -767,25 +825,21 @@ export function HalamanKeuangan({ data, fokusBagian }) {
               </tr>
             </thead>
             <tbody>
-              {(kas.perSekolah || []).map((k) => (
-                <tr key={k.id} className={isAngka(k.selisih) && k.selisih < 0 ? "y-baris-merah" : ""}>
+              {(kas.perSekolah || []).map((itemKas) => (
+                <tr key={itemKas.id} className={isAngka(itemKas.selisih) && itemKas.selisih < 0 ? "y-baris-merah" : ""}>
                   <td>
-                    <strong>{k.nama}</strong>
+                    <strong>{itemKas.nama}</strong>
                   </td>
-                  <td className="y-kanan y-angka">{formatRupiah(k.saldoAwal, "Belum tersedia")}</td>
-                  <td className="y-kanan y-angka">{formatRupiah(k.pemasukan, "Belum tersedia")}</td>
-                  <td className="y-kanan y-angka">{formatRupiah(k.pengeluaran, "Belum tersedia")}</td>
-                  <td
-                    className={`y-kanan y-angka ${
-                      !isAngka(k.selisih) ? "y-teks-redup" : k.selisih < 0 ? "y-teks-merah" : "y-teks-hijau"
-                    }`}
-                  >
-                    {isAngka(k.selisih)
-                      ? `${k.selisih > 0 ? "+" : ""}${formatRupiah(k.selisih)} (${k.selisih < 0 ? "Defisit" : "Surplus"})`
+                  <td className="y-kanan y-angka">{formatRupiah(itemKas.saldoAwal, "Belum tersedia")}</td>
+                  <td className="y-kanan y-angka">{formatRupiah(itemKas.pemasukan, "Belum tersedia")}</td>
+                  <td className="y-kanan y-angka">{formatRupiah(itemKas.pengeluaran, "Belum tersedia")}</td>
+                  <td className={`y-kanan y-angka ${kelasWarnaSelisihKas(itemKas.selisih)}`}>
+                    {isAngka(itemKas.selisih)
+                      ? `${itemKas.selisih > 0 ? "+" : ""}${formatRupiah(itemKas.selisih)} (${itemKas.selisih < 0 ? "Defisit" : "Surplus"})`
                       : "Belum tersedia"}
                   </td>
                   <td className="y-kanan y-angka">
-                    <strong>{formatRupiah(k.saldoAkhir, "Belum tersedia")}</strong>
+                    <strong>{formatRupiah(itemKas.saldoAkhir, "Belum tersedia")}</strong>
                   </td>
                 </tr>
               ))}
@@ -839,7 +893,7 @@ export function HalamanKeuangan({ data, fokusBagian }) {
             <thead>
               <tr>
                 <th>Sekolah</th>
-                <th className="y-kanan">Tarif contoh</th>
+                <th className="y-kanan">{data.simulasi ? "Tarif contoh" : "Tarif SPP"}</th>
                 <th className="y-kanan">Lunas</th>
                 <th className="y-kanan">Belum jatuh tempo</th>
                 <th className="y-kanan">Menunggak (siswa)</th>
@@ -847,26 +901,32 @@ export function HalamanKeuangan({ data, fokusBagian }) {
               </tr>
             </thead>
             <tbody>
-              {spp.perSekolah.map((s) => (
-                <tr key={s.id}>
+              {spp.perSekolah.map((sekolah) => (
+                <tr key={sekolah.id}>
                   <td>
-                    <strong>{s.nama}</strong>
+                    <strong>{sekolah.nama}</strong>
                   </td>
-                  <td className="y-kanan y-angka">{formatRupiah(s.tarif, "Belum tersedia")}</td>
+                  <td className="y-kanan y-angka">{formatRupiah(sekolah.tarif, "Belum tersedia")}</td>
                   <td className="y-kanan y-angka">
-                    {formatAngka(s.lunas, "Belum tersedia")}
-                    {isAngka(s.pembayaranTercatat) && <small>{formatRupiah(s.pembayaranTercatat)}</small>}
+                    {formatAngka(sekolah.lunas, "Belum tersedia")}
+                    {isAngka(sekolah.pembayaranTercatat) && <small>{formatRupiah(sekolah.pembayaranTercatat)}</small>}
                   </td>
                   <td className="y-kanan y-angka">
-                    {formatAngka(s.belumJatuhTempo, "Belum tersedia")}
-                    {isAngka(s.nominalBelumJatuhTempo) && <small>{formatRupiah(s.nominalBelumJatuhTempo)}</small>}
+                    {formatAngka(sekolah.belumJatuhTempo, "Belum tersedia")}
+                    {isAngka(sekolah.nominalBelumJatuhTempo) && (
+                      <small>{formatRupiah(sekolah.nominalBelumJatuhTempo)}</small>
+                    )}
                   </td>
-                  <td className={`y-kanan y-angka ${isAngka(s.menunggak) && s.menunggak > 0 ? "y-teks-merah" : ""}`}>
-                    {formatAngka(s.menunggak, "Belum tersedia")}
-                    {isAngka(s.persenMenunggak) && <small>{formatPersen(s.persenMenunggak)}</small>}
+                  <td className={`y-kanan y-angka ${isAngka(sekolah.menunggak) && sekolah.menunggak > 0 ? "y-teks-merah" : ""}`}>
+                    {formatAngka(sekolah.menunggak, "Belum tersedia")}
+                    {isAngka(sekolah.persenMenunggak) && <small>{formatPersen(sekolah.persenMenunggak)}</small>}
                   </td>
-                  <td className={`y-kanan y-angka ${isAngka(s.nominalTunggakan) && s.nominalTunggakan > 0 ? "y-teks-merah" : ""}`}>
-                    <strong>{formatRupiah(s.nominalTunggakan, "Belum tersedia")}</strong>
+                  <td
+                    className={`y-kanan y-angka ${
+                      isAngka(sekolah.nominalTunggakan) && sekolah.nominalTunggakan > 0 ? "y-teks-merah" : ""
+                    }`}
+                  >
+                    <strong>{formatRupiah(sekolah.nominalTunggakan, "Belum tersedia")}</strong>
                   </td>
                 </tr>
               ))}
@@ -879,21 +939,12 @@ export function HalamanKeuangan({ data, fokusBagian }) {
 }
 
 // =========================================================================
-// 5. LAPORAN (Pratinjau + Cetak/Simpan PDF A4 + Unduh Excel .xlsx Valid)
+// 5. LAPORAN (Pratinjau + Cetak/Simpan PDF A4 + Unduh Excel .xlsx Asli)
 // =========================================================================
+
 export function HalamanLaporan({ data, filter }) {
   const [jenis, setJenis] = useState("ringkasan");
   const [statusUnduh, setStatusUnduh] = useState("");
-
-  const labelJenis = useMemo(
-    () => ({
-      ringkasan: "Ringkasan Yayasan",
-      keuangan: "Keuangan & SPP",
-      akademik: "Akademik",
-      "siswa-guru": "Siswa & Guru",
-    }),
-    [],
-  );
 
   if (!data) return null;
 
@@ -902,14 +953,19 @@ export function HalamanLaporan({ data, filter }) {
   const sppAktif = data.spp.cakupan.lengkap ? data.spp : data.spp.subtotalTersedia;
   const akAktif = data.akademik.cakupan.lengkap ? data.akademik : data.akademik.subtotalTersedia;
 
-  const dataKurang = [
-    ...data.cakupan.kas.sekolahKurang.map((n) => `Keuangan ${n}`),
-    ...data.cakupan.spp.sekolahKurang.map((n) => `SPP ${n}`),
-    ...data.cakupan.akademik.sekolahKurang.map((n) => `Akademik ${n}`),
+  const daftarDataKurang = [
+    ...data.cakupan.kas.sekolahKurang.map((nama) => `Keuangan ${nama}`),
+    ...data.cakupan.spp.sekolahKurang.map((nama) => `SPP ${nama}`),
+    ...data.cakupan.akademik.sekolahKurang.map((nama) => `Akademik ${nama}`),
   ];
 
+  // Peta cepat SPP per ID sekolah agar lookup di dalam tabel laporan O(1)
+  const petaSppPerSekolah = new Map(data.spp.perSekolah.map((item) => [item.id, item]));
+
   function cetakPdf() {
-    setStatusUnduh("Membuka dialog cetak browser. Pilih tujuan 'Save as PDF / Simpan sebagai PDF' pada kertas A4.");
+    setStatusUnduh(
+      "Membuka dialog cetak browser. Pilih tujuan 'Save as PDF / Simpan sebagai PDF' pada kertas A4.",
+    );
     window.print();
   }
 
@@ -922,11 +978,11 @@ export function HalamanLaporan({ data, filter }) {
         </p>
       </div>
 
-      {/* Kontrol laporan (disembunyikan saat cetak A4) */}
+      {/* Kontrol laporan (otomatis tersembunyi saat dicetak A4) */}
       <section className="y-seksi y-tanpa-cetak" aria-label="Pengaturan ekspor laporan">
         <div className="y-laporan-kontrol">
           <div className="y-tab-baris" role="tablist" aria-label="Pilih jenis laporan">
-            {Object.entries(labelJenis).map(([kode, teks]) => (
+            {Object.entries(LABEL_JENIS_LAPORAN).map(([kode, teks]) => (
               <button
                 key={kode}
                 type="button"
@@ -953,7 +1009,9 @@ export function HalamanLaporan({ data, filter }) {
               href={linkExcel}
               download
               onClick={() =>
-                setStatusUnduh(`Mengunduh berkas Excel (.xlsx) untuk laporan ${labelJenis[jenis]} (${data.filter.labelBulan})…`)
+                setStatusUnduh(
+                  `Mengunduh berkas Excel (.xlsx) untuk laporan ${LABEL_JENIS_LAPORAN[jenis]} (${data.filter.labelBulan})…`,
+                )
               }
             >
               <FileSpreadsheet size={18} />
@@ -961,11 +1019,13 @@ export function HalamanLaporan({ data, filter }) {
             </a>
           </div>
         </div>
+
         <p className="y-catatan-kecil">
           <strong>Cetak / Simpan PDF</strong> menggunakan dialog cetak browser dengan tata letak kertas A4 (sidebar,
           tombol, dan filter tidak ikut tercetak). <strong>Unduh Excel</strong> menghasilkan berkas <code>.xlsx</code>{" "}
           asli dengan sel angka numerik.
         </p>
+
         {statusUnduh && (
           <p className="y-info-penyesuaian" role="status">
             <Info size={16} />
@@ -974,18 +1034,16 @@ export function HalamanLaporan({ data, filter }) {
         )}
       </section>
 
-      {/* Pratinjau Laporan (Area yang ikut tercetak rapi pada kertas A4) */}
+      {/* Pratinjau Laporan (Area yang dicetak rapi pada kertas A4) */}
       <article className="y-lembar-laporan" aria-label="Pratinjau laporan">
         <header className="y-laporan-kop">
           <div>
             <p className="y-laporan-label-atas">SIAKAD · LAPORAN EKSEKUTIF YAYASAN</p>
             <h2>
-              {data.yayasan} — Laporan {labelJenis[jenis]}
+              {data.yayasan} — Laporan {LABEL_JENIS_LAPORAN[jenis]}
             </h2>
           </div>
-          <span className="y-badge y-badge-biru">
-            {data.simulasi ? "DATA SIMULASI" : "DATA SEKOLAH"}
-          </span>
+          {data.simulasi && <span className="y-badge y-badge-biru">DATA SIMULASI</span>}
         </header>
 
         <dl className="y-laporan-meta">
@@ -1009,11 +1067,11 @@ export function HalamanLaporan({ data, filter }) {
           </div>
         </dl>
 
-        {dataKurang.length > 0 && (
+        {daftarDataKurang.length > 0 && (
           <div className="y-banner y-banner-kuning">
             <AlertTriangle size={18} />
             <div>
-              <strong>Keterangan data yang kurang:</strong> {dataKurang.join("; ")}. Total gabungan penuh tidak
+              <strong>Keterangan data yang kurang:</strong> {daftarDataKurang.join("; ")}. Total gabungan penuh tidak
               ditampilkan untuk bagian tersebut.
             </div>
           </div>
@@ -1051,19 +1109,19 @@ export function HalamanLaporan({ data, filter }) {
                 </tr>
               </thead>
               <tbody>
-                {(data.kas.perSekolah || []).map((k) => {
-                  const sp = data.spp.perSekolah.find((x) => x.id === k.id);
+                {(data.kas.perSekolah || []).map((itemKas) => {
+                  const sppSekolah = petaSppPerSekolah.get(itemKas.id);
                   return (
-                    <tr key={k.id}>
-                      <td>{k.nama}</td>
-                      <td className="y-kanan y-angka">{formatRupiah(k.saldoAwal, "Belum tersedia")}</td>
-                      <td className="y-kanan y-angka">{formatRupiah(k.pemasukan, "Belum tersedia")}</td>
-                      <td className="y-kanan y-angka">{formatRupiah(k.pengeluaran, "Belum tersedia")}</td>
-                      <td className="y-kanan y-angka">{formatRupiah(k.selisih, "Belum tersedia")}</td>
-                      <td className="y-kanan y-angka">{formatRupiah(k.saldoAkhir, "Belum tersedia")}</td>
+                    <tr key={itemKas.id}>
+                      <td>{itemKas.nama}</td>
+                      <td className="y-kanan y-angka">{formatRupiah(itemKas.saldoAwal, "Belum tersedia")}</td>
+                      <td className="y-kanan y-angka">{formatRupiah(itemKas.pemasukan, "Belum tersedia")}</td>
+                      <td className="y-kanan y-angka">{formatRupiah(itemKas.pengeluaran, "Belum tersedia")}</td>
+                      <td className="y-kanan y-angka">{formatRupiah(itemKas.selisih, "Belum tersedia")}</td>
+                      <td className="y-kanan y-angka">{formatRupiah(itemKas.saldoAkhir, "Belum tersedia")}</td>
                       <td className="y-kanan y-angka">
-                        {isAngka(sp?.nominalTunggakan)
-                          ? `${formatAngka(sp.menunggak)} siswa (${formatRupiah(sp.nominalTunggakan)})`
+                        {isAngka(sppSekolah?.nominalTunggakan)
+                          ? `${formatAngka(sppSekolah.menunggak)} siswa (${formatRupiah(sppSekolah.nominalTunggakan)})`
                           : "Belum tersedia"}
                       </td>
                     </tr>
@@ -1079,7 +1137,9 @@ export function HalamanLaporan({ data, filter }) {
                   <td className="y-kanan y-angka">{formatRupiah(kasAktif?.selisih)}</td>
                   <td className="y-kanan y-angka">{formatRupiah(kasAktif?.saldoAkhir)}</td>
                   <td className="y-kanan y-angka">
-                    {sppAktif ? `${formatAngka(sppAktif.menunggak)} siswa (${formatRupiah(sppAktif.nominalTunggakan)})` : "Belum ada data"}
+                    {sppAktif
+                      ? `${formatAngka(sppAktif.menunggak)} siswa (${formatRupiah(sppAktif.nominalTunggakan)})`
+                      : "Belum ada data"}
                   </td>
                 </tr>
               </tbody>
@@ -1102,13 +1162,13 @@ export function HalamanLaporan({ data, filter }) {
                 </tr>
               </thead>
               <tbody>
-                {data.akademik.perSekolah.map((s) => (
-                  <tr key={s.id}>
-                    <td>{s.nama}</td>
-                    <td className="y-kanan y-angka">{formatPersen(s.kehadiranPersen)}</td>
-                    <td className="y-kanan y-angka">{formatPersen(s.pengumpulanPersen)}</td>
-                    <td className="y-kanan y-angka">{formatPersen(s.proporsiDinilaiPersen)}</td>
-                    <td className="y-kanan y-angka">{formatDesimal(s.rataNilai)}</td>
+                {data.akademik.perSekolah.map((sekolah) => (
+                  <tr key={sekolah.id}>
+                    <td>{sekolah.nama}</td>
+                    <td className="y-kanan y-angka">{formatPersen(sekolah.kehadiranPersen)}</td>
+                    <td className="y-kanan y-angka">{formatPersen(sekolah.pengumpulanPersen)}</td>
+                    <td className="y-kanan y-angka">{formatPersen(sekolah.proporsiDinilaiPersen)}</td>
+                    <td className="y-kanan y-angka">{formatDesimal(sekolah.rataNilai)}</td>
                   </tr>
                 ))}
                 <tr className="y-baris-sorot">
@@ -1141,17 +1201,19 @@ export function HalamanLaporan({ data, filter }) {
                 </tr>
               </thead>
               <tbody>
-                {data.siswaGuru.perSekolah.map((s) => (
-                  <tr key={s.id}>
-                    <td>{s.nama}</td>
-                    <td className="y-kanan y-angka">{formatAngka(s.siswa)}</td>
+                {data.siswaGuru.perSekolah.map((sekolah) => (
+                  <tr key={sekolah.id}>
+                    <td>{sekolah.nama}</td>
+                    <td className="y-kanan y-angka">{formatAngka(sekolah.siswa)}</td>
                     <td className="y-kanan y-angka">
-                      {isAngka(s.siswaDelta) ? `${s.siswaDelta >= 0 ? "+" : ""}${formatAngka(s.siswaDelta)}` : "-"}
+                      {isAngka(sekolah.siswaDelta)
+                        ? `${sekolah.siswaDelta >= 0 ? "+" : ""}${formatAngka(sekolah.siswaDelta)}`
+                        : "-"}
                     </td>
-                    <td className="y-kanan y-angka">{formatAngka(s.guru)}</td>
-                    <td className="y-kanan y-angka">{formatAngka(s.rombel)}</td>
-                    <td className="y-kanan y-angka">1 : {formatDesimal(s.rasioSiswaGuru)}</td>
-                    <td className="y-kanan y-angka">{formatDesimal(s.rataSiswaPerRombel)}</td>
+                    <td className="y-kanan y-angka">{formatAngka(sekolah.guru)}</td>
+                    <td className="y-kanan y-angka">{formatAngka(sekolah.rombel)}</td>
+                    <td className="y-kanan y-angka">1 : {formatDesimal(sekolah.rasioSiswaGuru)}</td>
+                    <td className="y-kanan y-angka">{formatDesimal(sekolah.rataSiswaPerRombel)}</td>
                   </tr>
                 ))}
                 <tr className="y-baris-sorot">

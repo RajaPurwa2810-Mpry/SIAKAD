@@ -1,31 +1,50 @@
-// Perhitungan murni, agregasi berbobot, deteksi data sebagian/kosong,
-// dan pembuat peringatan untuk modul Dashboard Yayasan.
+// Modul perhitungan murni untuk Dashboard Yayasan.
+// Mencakup agregasi berbobot, deteksi data sebagian/kosong, pembuatan peringatan,
+// kesimpulan otomatis, dan penyusunan struktur data grafik serta tabel.
 
 import { ATURAN_PERINGATAN, labelBulan, labelTanggalPosisi } from "./aturan.js";
 
-const fmtAngka = new Intl.NumberFormat("id-ID");
-const fmtDesimal1 = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const fmtRupiah = new Intl.NumberFormat("id-ID", {
+// =========================================================================
+// Formatter Angka Internal dan Fungsi Matematika Aman
+// =========================================================================
+
+const formatAngkaId = new Intl.NumberFormat("id-ID");
+const formatDesimalId = new Intl.NumberFormat("id-ID", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const formatRupiahId = new Intl.NumberFormat("id-ID", {
   style: "currency",
   currency: "IDR",
   maximumFractionDigits: 0,
 });
 
-function galatValidasi(pesan) {
+function buatGalatValidasi(pesan) {
   const err = new Error(pesan);
   err.status = 400;
   return err;
 }
 
-export function isAngkaValid(v) {
-  return typeof v === "number" && Number.isFinite(v);
+/**
+ * Memastikan nilai adalah angka valid (bukan null, undefined, NaN, atau Infinity).
+ */
+export function isAngkaValid(nilai) {
+  return typeof nilai === "number" && Number.isFinite(nilai);
 }
 
+/**
+ * Membagi dua angka secara aman. Mengembalikan null jika penyebut nol atau angka tidak valid.
+ */
 export function bagiAman(pembilang, penyebut) {
-  if (!isAngkaValid(pembilang) || !isAngkaValid(penyebut) || penyebut === 0) return null;
+  if (!isAngkaValid(pembilang) || !isAngkaValid(penyebut) || penyebut === 0) {
+    return null;
+  }
   return pembilang / penyebut;
 }
 
+/**
+ * Menghitung persentase (0-100) secara aman dari pembilang dan penyebut.
+ */
 export function persenAman(pembilang, penyebut) {
   const rasio = bagiAman(pembilang, penyebut);
   return rasio === null ? null : rasio * 100;
@@ -33,22 +52,29 @@ export function persenAman(pembilang, penyebut) {
 
 function formatRupiahTeks(nilai) {
   if (!isAngkaValid(nilai)) return "belum tersedia";
-  return fmtRupiah.format(Math.round(nilai)).replace(/\s+/g, "");
+  return formatRupiahId.format(Math.round(nilai)).replace(/\s+/g, "");
 }
 
 function formatPersenTeks(nilai) {
   if (!isAngkaValid(nilai)) return "belum tersedia";
-  return `${fmtDesimal1.format(nilai)}%`;
+  return `${formatDesimalId.format(nilai)}%`;
 }
 
-function hitungTahunSebelumnya(daftarTahunUrut, tahunDipilih) {
-  const idx = daftarTahunUrut.indexOf(tahunDipilih);
-  return idx > 0 ? daftarTahunUrut[idx - 1] : null;
+function cariTahunSebelumnya(daftarTahunUrut, tahunDipilih) {
+  const indeks = daftarTahunUrut.indexOf(tahunDipilih);
+  return indeks > 0 ? daftarTahunUrut[indeks - 1] : null;
 }
+
+// =========================================================================
+// Validasi Struktur Data Mentah per Bidang
+// =========================================================================
 
 function cekKasValid(kas) {
   return Boolean(
-    kas && isAngkaValid(kas.saldoAwal) && isAngkaValid(kas.pemasukan) && isAngkaValid(kas.pengeluaran),
+    kas &&
+      isAngkaValid(kas.saldoAwal) &&
+      isAngkaValid(kas.pemasukan) &&
+      isAngkaValid(kas.pengeluaran),
   );
 }
 
@@ -62,69 +88,113 @@ function cekSppValid(spp) {
   );
 }
 
-function cekAkademikValid(ak) {
+function cekAkademikValid(akademik) {
   return Boolean(
-    ak &&
-      isAngkaValid(ak.hadir) &&
-      isAngkaValid(ak.kesempatanHadir) &&
-      isAngkaValid(ak.tugasWajib) &&
-      isAngkaValid(ak.jawabanMasuk) &&
-      isAngkaValid(ak.jawabanDinilai) &&
-      isAngkaValid(ak.totalSkor),
+    akademik &&
+      isAngkaValid(akademik.hadir) &&
+      isAngkaValid(akademik.kesempatanHadir) &&
+      isAngkaValid(akademik.tugasWajib) &&
+      isAngkaValid(akademik.jawabanMasuk) &&
+      isAngkaValid(akademik.jawabanDinilai) &&
+      isAngkaValid(akademik.totalSkor),
   );
 }
 
+// =========================================================================
+// Struktur Waktu, Pilihan Filter, dan Validasi Filter
+// =========================================================================
+
+/**
+ * Mengekstrak daftar tahun ajaran yang punya laporan bulanan, daftar bulan per tahun,
+ * dan seluruh tahun riwayat untuk grafik tren 5 tahun.
+ */
 function ekstrakStrukturWaktu(bulanan, tahunan) {
-  const bulanPerTahunMap = new Map();
-  for (const row of bulanan) {
-    if (!row?.tahunAjaran || !row?.bulan) continue;
-    if (!bulanPerTahunMap.has(row.tahunAjaran)) bulanPerTahunMap.set(row.tahunAjaran, new Set());
-    bulanPerTahunMap.get(row.tahunAjaran).add(row.bulan);
+  const petaBulanPerTahun = new Map();
+
+  for (const baris of bulanan) {
+    if (!baris?.tahunAjaran || !baris?.bulan) continue;
+    if (!petaBulanPerTahun.has(baris.tahunAjaran)) {
+      petaBulanPerTahun.set(baris.tahunAjaran, new Set());
+    }
+    petaBulanPerTahun.get(baris.tahunAjaran).add(baris.bulan);
   }
-  // Hanya tahun ajaran yang punya laporan bulanan untuk filter utama.
-  const tahunLaporan = [...bulanPerTahunMap.keys()].sort();
+
+  // Filter utama hanya menampilkan tahun ajaran yang memiliki laporan bulanan
+  const tahunLaporan = [...petaBulanPerTahun.keys()].sort();
   const bulanPerTahun = {};
-  for (const th of tahunLaporan) {
-    const daftar = [...bulanPerTahunMap.get(th)].sort();
-    bulanPerTahun[th] = daftar.map((kode) => ({
+
+  for (const tahun of tahunLaporan) {
+    const daftarKodeBulan = [...petaBulanPerTahun.get(tahun)].sort();
+    bulanPerTahun[tahun] = daftarKodeBulan.map((kode) => ({
       kode,
       label: labelBulan(kode),
       labelSingkat: labelBulan(kode).split(" ")[0].slice(0, 3),
       tanggalPosisi: labelTanggalPosisi(kode),
     }));
   }
-  const semuaTahunRiwayat = [...new Set(tahunan.map((t) => t.tahunAjaran).filter(Boolean))].sort();
+
+  const semuaTahunRiwayat = [
+    ...new Set(tahunan.map((baris) => baris.tahunAjaran).filter(Boolean)),
+  ].sort();
+
   return { tahunLaporan, bulanPerTahun, semuaTahunRiwayat };
 }
 
-export function ambilPilihan(sumber, aturan = ATURAN_PERINGATAN) {
-  const meta = sumber.ambilMetadata();
-  const sekolah = sumber.ambilSekolah();
-  const tahunan = sumber.ambilTahunan();
-  const bulanan = sumber.ambilBulanan();
-  const { tahunLaporan, bulanPerTahun } = ekstrakStrukturWaktu(bulanan, tahunan);
+function formatKonteksJenjang(daftarSekolah) {
+  const daftarJenjang = [...new Set(daftarSekolah.map((s) => s.jenjang).filter(Boolean))];
+  if (daftarJenjang.length === 0) return "Belum ada unit sekolah";
+  if (daftarJenjang.length === 1) return daftarSekolah[0].nama;
+
+  // Tampilkan urutan SD, SMP, SMA, dan SMK bila seluruh 4 jenjang tersedia
+  const urutanTampil = [...daftarJenjang].reverse();
+  const terakhir = urutanTampil.pop();
+  return `${urutanTampil.join(", ")}, dan ${terakhir}`;
+}
+
+function sesuaikanAturanUntukMode(aturan, isSimulasi) {
+  if (isSimulasi) return aturan;
+  return {
+    ...aturan,
+    catatan:
+      "Ambang peringatan aktif: defisit kas < Rp0, kehadiran < 90%, tunggakan SPP ≥ 8% siswa tertagih, serta kelengkapan laporan bulanan.",
+  };
+}
+
+/**
+ * Membentuk objek pilihan filter dari data yang sudah dimuat agar tidak perlu membaca sumber berulang kali.
+ */
+function ambilPilihanDariData(meta, sekolah, strukturWaktu, aturan = ATURAN_PERINGATAN) {
+  const { tahunLaporan, bulanPerTahun } = strukturWaktu;
+  const aturanAktif = sesuaikanAturanUntukMode(aturan, meta.simulasi);
 
   let defaultTahun = meta.pilihanAwal.tahunAjaran;
-  if (!tahunLaporan.includes(defaultTahun)) defaultTahun = tahunLaporan.at(-1) || "";
+  if (!tahunLaporan.includes(defaultTahun)) {
+    defaultTahun = tahunLaporan.at(-1) || "";
+  }
+
   const daftarBulanDefault = bulanPerTahun[defaultTahun] || [];
   let defaultBulan = meta.pilihanAwal.bulan;
-  if (!daftarBulanDefault.some((b) => b.kode === defaultBulan)) {
+  if (!daftarBulanDefault.some((bulan) => bulan.kode === defaultBulan)) {
     defaultBulan = daftarBulanDefault.at(-1)?.kode || "";
   }
+
   let defaultSekolah = meta.pilihanAwal.sekolah;
-  if (defaultSekolah !== "semua" && !sekolah.some((s) => s.id === defaultSekolah)) {
+  if (defaultSekolah !== "semua" && !sekolah.some((item) => item.id === defaultSekolah)) {
     defaultSekolah = "semua";
   }
 
   return {
     simulasi: meta.simulasi,
+    modeData: meta.modeData || (meta.simulasi ? "dummy" : "asli"),
+    bisaGantiMode: Boolean(meta.bisaGantiMode),
+    sumberDb: meta.sumberDb || (meta.simulasi ? "simulasi-json" : "mariadb"),
     yayasan: meta.yayasan,
     skenario: meta.skenario,
     zonaWaktu: meta.zonaWaktu,
-    sekolah: sekolah.map((s) => ({
-      id: s.id,
-      nama: s.nama,
-      jenjang: s.jenjang,
+    sekolah: sekolah.map((item) => ({
+      id: item.id,
+      nama: item.nama,
+      jenjang: item.jenjang,
     })),
     tahunAjaran: [...tahunLaporan].reverse(),
     bulanPerTahun,
@@ -133,35 +203,72 @@ export function ambilPilihan(sumber, aturan = ATURAN_PERINGATAN) {
       tahunAjaran: defaultTahun,
       bulan: defaultBulan,
     },
-    aturanPeringatan: aturan,
+    aturanPeringatan: aturanAktif,
   };
 }
 
-export function validasiFilter(sumber, query = {}) {
-  const pilihan = ambilPilihan(sumber);
+/**
+ * Memvalidasi kombinasi filter sekolah, tahun ajaran, dan bulan terhadap data pilihan.
+ */
+function validasiFilterDariPilihan(pilihan, query = {}) {
   const sekolah = query.sekolah ?? pilihan.pilihanAwal.sekolah;
   const tahunAjaran = query.tahunAjaran ?? pilihan.pilihanAwal.tahunAjaran;
   const bulan = query.bulan ?? pilihan.pilihanAwal.bulan;
 
-  if (sekolah !== "semua" && !pilihan.sekolah.some((s) => s.id === sekolah)) {
-    throw galatValidasi(`Pilihan sekolah "${sekolah}" tidak ditemukan.`);
+  if (sekolah !== "semua" && !pilihan.sekolah.some((item) => item.id === sekolah)) {
+    throw buatGalatValidasi(`Pilihan sekolah "${sekolah}" tidak ditemukan.`);
   }
-  if (!pilihan.tahunAjaran.length) {
-    return { sekolah, tahunAjaran: tahunAjaran || "", bulan: bulan || "", pilihan, tanpaLaporan: true };
+
+  if (pilihan.tahunAjaran.length === 0) {
+    return {
+      sekolah,
+      tahunAjaran: tahunAjaran || "",
+      bulan: bulan || "",
+      pilihan,
+      tanpaLaporan: true,
+    };
   }
+
   if (!pilihan.tahunAjaran.includes(tahunAjaran)) {
-    throw galatValidasi(
+    throw buatGalatValidasi(
       `Tahun ajaran "${tahunAjaran}" belum memiliki laporan bulanan. Pilih salah satu: ${pilihan.tahunAjaran.join(", ")}.`,
     );
   }
+
   const bulanValid = pilihan.bulanPerTahun[tahunAjaran] || [];
-  if (!bulanValid.some((b) => b.kode === bulan)) {
-    throw galatValidasi(
-      `Bulan "${bulan}" tidak tersedia pada tahun ajaran ${tahunAjaran}. Bulan tersedia: ${bulanValid.map((b) => b.label).join(", ")}.`,
+  if (!bulanValid.some((item) => item.kode === bulan)) {
+    throw buatGalatValidasi(
+      `Bulan "${bulan}" tidak tersedia pada tahun ajaran ${tahunAjaran}. Bulan tersedia: ${bulanValid.map((item) => item.label).join(", ")}.`,
     );
   }
+
   return { sekolah, tahunAjaran, bulan, pilihan, tanpaLaporan: false };
 }
+
+/**
+ * Mengembalikan seluruh pilihan filter (sekolah, tahun ajaran, bulan) dan ambang peringatan aktif.
+ */
+export function ambilPilihan(sumber, aturan = ATURAN_PERINGATAN) {
+  const meta = sumber.ambilMetadata();
+  const sekolah = sumber.ambilSekolah();
+  const tahunan = sumber.ambilTahunan();
+  const bulanan = sumber.ambilBulanan();
+  const strukturWaktu = ekstrakStrukturWaktu(bulanan, tahunan);
+
+  return ambilPilihanDariData(meta, sekolah, strukturWaktu, aturan);
+}
+
+/**
+ * Memvalidasi filter query dari sumber data. Melempar error status 400 jika kombinasi tidak valid.
+ */
+export function validasiFilter(sumber, query = {}) {
+  const pilihan = ambilPilihan(sumber);
+  return validasiFilterDariPilihan(pilihan, query);
+}
+
+// =========================================================================
+// Perhitungan Metrik per Sekolah (Akademik, SPP, Kas, dan Cakupan)
+// =========================================================================
 
 function hitungMetrikAkademik(raw) {
   if (!cekAkademikValid(raw)) {
@@ -179,6 +286,7 @@ function hitungMetrikAkademik(raw) {
       rataNilai: null,
     };
   }
+
   return {
     tersedia: true,
     hadir: raw.hadir,
@@ -213,12 +321,14 @@ function hitungMetrikSpp(raw) {
       sisaBelumDibayar: null,
     };
   }
+
   const totalTertagih = raw.lunas + raw.belumJatuhTempo + raw.menunggak;
   const totalTagihan = totalTertagih * raw.tarif;
   const pembayaranTercatat = raw.lunas * raw.tarif;
   const nominalBelumJatuhTempo = raw.belumJatuhTempo * raw.tarif;
   const nominalTunggakan = raw.menunggak * raw.tarif;
   const sisaBelumDibayar = nominalBelumJatuhTempo + nominalTunggakan;
+
   return {
     tersedia: true,
     lunas: raw.lunas,
@@ -249,8 +359,13 @@ function hitungMetrikKas(raw) {
       status: "belum-tersedia",
     };
   }
+
   const selisih = raw.pemasukan - raw.pengeluaran;
   const saldoAkhir = raw.saldoAwal + selisih;
+  let status = "seimbang";
+  if (selisih < 0) status = "defisit";
+  else if (selisih > 0) status = "surplus";
+
   return {
     tersedia: true,
     saldoAwal: raw.saldoAwal,
@@ -258,100 +373,109 @@ function hitungMetrikKas(raw) {
     pengeluaran: raw.pengeluaran,
     selisih,
     saldoAkhir,
-    status: selisih < 0 ? "defisit" : selisih > 0 ? "surplus" : "seimbang",
+    status,
   };
 }
 
-function buatCakupan(targetSekolah, daftarAdaIds) {
-  const setAda = new Set(daftarAdaIds);
-  const kurang = targetSekolah.filter((s) => !setAda.has(s.id)).map((s) => s.nama);
-  const tersedia = targetSekolah.length - kurang.length;
+function buatCakupan(targetSekolah, daftarIdTersedia) {
+  const setTersedia = new Set(daftarIdTersedia);
+  const sekolahKurang = targetSekolah
+    .filter((sekolah) => !setTersedia.has(sekolah.id))
+    .map((sekolah) => sekolah.nama);
+
+  const tersedia = targetSekolah.length - sekolahKurang.length;
   const total = targetSekolah.length;
+
+  let label;
+  if (tersedia === 0) {
+    label = "Belum ada data pada periode ini";
+  } else if (tersedia === total) {
+    label = `Lengkap (${total} dari ${total} sekolah)`;
+  } else {
+    label = `Data ${tersedia} dari ${total} sekolah`;
+  }
+
   return {
     tersedia,
     total,
     lengkap: tersedia === total && total > 0,
     kosong: tersedia === 0,
-    sekolahKurang: kurang,
-    label:
-      tersedia === 0
-        ? "Belum ada data pada periode ini"
-        : tersedia === total
-          ? `Lengkap (${total} dari ${total} sekolah)`
-          : `Data ${tersedia} dari ${total} sekolah`,
+    sekolahKurang,
+    label,
   };
 }
 
-function cekPembulatanPersen(p1, p2, p3) {
-  if (!isAngkaValid(p1) || !isAngkaValid(p2) || !isAngkaValid(p3)) return null;
-  const jumlahBulat = Number(p1.toFixed(1)) + Number(p2.toFixed(1)) + Number(p3.toFixed(1));
-  if (Math.abs(jumlahBulat - 100) >= 0.05) {
-    return `Jumlah tampilan persentase (${fmtDesimal1.format(jumlahBulat)}%) berbeda tipis dari 100% karena pembulatan satu angka desimal; perhitungan asli tetap tepat 100%.`;
+function cekCatatanPembulatanPersen(persen1, persen2, persen3) {
+  if (!isAngkaValid(persen1) || !isAngkaValid(persen2) || !isAngkaValid(persen3)) {
+    return null;
   }
+
+  const jumlahBulat = Number(persen1.toFixed(1)) + Number(persen2.toFixed(1)) + Number(persen3.toFixed(1));
+  if (Math.abs(jumlahBulat - 100) >= 0.05) {
+    return `Jumlah tampilan persentase (${formatDesimalId.format(jumlahBulat)}%) berbeda tipis dari 100% karena pembulatan satu angka desimal; perhitungan asli tetap tepat 100%.`;
+  }
+
   return null;
 }
 
-export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) {
-  const { sekolah: filterSekolah, tahunAjaran, bulan, pilihan, tanpaLaporan } = validasiFilter(sumber, query);
-  const meta = sumber.ambilMetadata();
-  const semuaSekolah = sumber.ambilSekolah();
-  const tahunan = sumber.ambilTahunan();
-  const bulanan = sumber.ambilBulanan();
-  const { bulanPerTahun, semuaTahunRiwayat } = ekstrakStrukturWaktu(bulanan, tahunan);
+// =========================================================================
+// Helper Indeks dan Agregasi per Bagian (Memecah hitungRingkasan agar Rapi)
+// =========================================================================
 
-  const targetSekolah =
-    filterSekolah === "semua" ? semuaSekolah : semuaSekolah.filter((s) => s.id === filterSekolah);
-  const targetIds = new Set(targetSekolah.map((s) => s.id));
-  const modeTunggal = filterSekolah !== "semua";
-  const sekolahAktif = modeTunggal ? targetSekolah[0] : null;
+function bangunIndeksTahunan(dataTahunan) {
+  const indeks = new Map();
 
-  // Indeks tahunan: tahunAjaran -> sekolahId -> row
-  const indeksTahunan = new Map();
-  for (const row of tahunan) {
-    if (!indeksTahunan.has(row.tahunAjaran)) indeksTahunan.set(row.tahunAjaran, new Map());
-    indeksTahunan.get(row.tahunAjaran).set(row.sekolah, row);
+  for (const baris of dataTahunan) {
+    if (!indeks.has(baris.tahunAjaran)) {
+      indeks.set(baris.tahunAjaran, new Map());
+    }
+    indeks.get(baris.tahunAjaran).set(baris.sekolah, baris);
   }
 
-  // Indeks bulanan: bulan -> sekolahId -> row (khusus tahunAjaran terpilih)
-  const indeksBulanan = new Map();
-  for (const row of bulanan) {
-    if (row.tahunAjaran !== tahunAjaran) continue;
-    if (!indeksBulanan.has(row.bulan)) indeksBulanan.set(row.bulan, new Map());
-    indeksBulanan.get(row.bulan).set(row.sekolah, row);
+  return indeks;
+}
+
+function bangunIndeksBulanan(dataBulanan, tahunAjaran) {
+  const indeks = new Map();
+
+  for (const baris of dataBulanan) {
+    if (baris.tahunAjaran !== tahunAjaran) continue;
+    if (!indeks.has(baris.bulan)) {
+      indeks.set(baris.bulan, new Map());
+    }
+    indeks.get(baris.bulan).set(baris.sekolah, baris);
   }
 
-  const daftarBulanTahunIni = bulanPerTahun[tahunAjaran] || [];
-  const indeksBulanTerpilih = daftarBulanTahunIni.findIndex((b) => b.kode === bulan);
-  const bulanSebelumnyaKode = indeksBulanTerpilih > 0 ? daftarBulanTahunIni[indeksBulanTerpilih - 1].kode : null;
-  const bulanLabel = labelBulan(bulan);
-  const tanggalPosisi = labelTanggalPosisi(bulan);
-  const tahunSebelumnya = hitungTahunSebelumnya(semuaTahunRiwayat, tahunAjaran);
+  return indeks;
+}
 
-  // Data tahunan pada tahun ajaran terpilih dan sebelumnya
-  const petaTahunanIni = indeksTahunan.get(tahunAjaran) || new Map();
-  const petaTahunanLalu = tahunSebelumnya ? indeksTahunan.get(tahunSebelumnya) || new Map() : new Map();
-
+/**
+ * Menghitung agregasi siswa, guru, rombel, dan perbandingan tahun ajaran sebelumnya.
+ */
+function hitungAgregasiTahunan(targetSekolah, petaTahunanIni, petaTahunanLalu, tahunSebelumnya) {
   let totalSiswa = 0;
   let totalGuru = 0;
   let totalRombel = 0;
   let jumlahTahunanAda = 0;
+
   let totalSiswaLalu = 0;
   let totalGuruLalu = 0;
   let jumlahTahunanLaluAda = 0;
 
-  for (const s of targetSekolah) {
-    const tIni = petaTahunanIni.get(s.id);
-    if (tIni && isAngkaValid(tIni.siswa) && isAngkaValid(tIni.guru) && isAngkaValid(tIni.rombel)) {
-      totalSiswa += tIni.siswa;
-      totalGuru += tIni.guru;
-      totalRombel += tIni.rombel;
-      jumlahTahunanAda++;
+  for (const sekolah of targetSekolah) {
+    const dataIni = petaTahunanIni.get(sekolah.id);
+    if (dataIni && isAngkaValid(dataIni.siswa) && isAngkaValid(dataIni.guru) && isAngkaValid(dataIni.rombel)) {
+      totalSiswa += dataIni.siswa;
+      totalGuru += dataIni.guru;
+      totalRombel += dataIni.rombel;
+      jumlahTahunanAda += 1;
     }
-    const tLalu = petaTahunanLalu.get(s.id);
-    if (tLalu && isAngkaValid(tLalu.siswa) && isAngkaValid(tLalu.guru)) {
-      totalSiswaLalu += tLalu.siswa;
-      totalGuruLalu += tLalu.guru;
-      jumlahTahunanLaluAda++;
+
+    const dataLalu = petaTahunanLalu.get(sekolah.id);
+    if (dataLalu && isAngkaValid(dataLalu.siswa) && isAngkaValid(dataLalu.guru)) {
+      totalSiswaLalu += dataLalu.siswa;
+      totalGuruLalu += dataLalu.guru;
+      jumlahTahunanLaluAda += 1;
     }
   }
 
@@ -364,15 +488,38 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
   const guruDelta = pembandingTahunanAda ? totalGuru - totalGuruLalu : null;
   const guruDeltaPersen = pembandingTahunanAda ? persenAman(guruDelta, totalGuruLalu) : null;
 
-  // Data bulanan pada bulan terpilih dan bulan sebelumnya
-  const petaBulanIni = indeksBulanan.get(bulan) || new Map();
-  const petaBulanLalu = bulanSebelumnyaKode ? indeksBulanan.get(bulanSebelumnyaKode) || new Map() : new Map();
+  return {
+    totalSiswa,
+    totalGuru,
+    totalRombel,
+    totalSiswaLalu,
+    totalGuruLalu,
+    tahunanLengkap,
+    pembandingTahunanAda,
+    siswaDelta,
+    siswaDeltaPersen,
+    guruDelta,
+    guruDeltaPersen,
+  };
+}
 
-  const perSekolahDetail = targetSekolah.map((s) => {
-    const tIni = petaTahunanIni.get(s.id);
-    const tLalu = petaTahunanLalu.get(s.id);
-    const bIni = tanpaLaporan ? null : petaBulanIni.get(s.id) || null;
-    const bLalu = !tanpaLaporan && bulanSebelumnyaKode ? petaBulanLalu.get(s.id) || null : null;
+/**
+ * Menyusun data metrik lengkap per sekolah (tahunan + kas + SPP + akademik + delta bulan lalu).
+ */
+function hitungDetailPerSekolah({
+  targetSekolah,
+  petaTahunanIni,
+  petaTahunanLalu,
+  petaBulanIni,
+  petaBulanLalu,
+  tanpaLaporan,
+  bulanSebelumnyaKode,
+}) {
+  return targetSekolah.map((sekolah) => {
+    const tIni = petaTahunanIni.get(sekolah.id);
+    const tLalu = petaTahunanLalu.get(sekolah.id);
+    const bIni = tanpaLaporan ? null : petaBulanIni.get(sekolah.id) || null;
+    const bLalu = !tanpaLaporan && bulanSebelumnyaKode ? petaBulanLalu.get(sekolah.id) || null : null;
 
     const kas = hitungMetrikKas(bIni?.kas);
     const kasLalu = hitungMetrikKas(bLalu?.kas);
@@ -384,25 +531,11 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
     const guru = isAngkaValid(tIni?.guru) ? tIni.guru : null;
     const rombel = isAngkaValid(tIni?.rombel) ? tIni.rombel : null;
     const siswaLalu = isAngkaValid(tLalu?.siswa) ? tLalu.siswa : null;
-    const siswaPerubahan = siswa !== null && siswaLalu !== null ? siswa - siswaLalu : null;
-    const siswaPerubahanPersen = siswaPerubahan !== null ? persenAman(siswaPerubahan, siswaLalu) : null;
+    const siswaDelta = siswa !== null && siswaLalu !== null ? siswa - siswaLalu : null;
+    const siswaDeltaPersen = siswaDelta !== null ? persenAman(siswaDelta, siswaLalu) : null;
 
-    const kehadiranDeltaPp =
-      akademik.kehadiranPersen !== null && akademikLalu.kehadiranPersen !== null
-        ? akademik.kehadiranPersen - akademikLalu.kehadiranPersen
-        : null;
-    const pengumpulanDeltaPp =
-      akademik.pengumpulanPersen !== null && akademikLalu.pengumpulanPersen !== null
-        ? akademik.pengumpulanPersen - akademikLalu.pengumpulanPersen
-        : null;
-    const dinilaiDeltaPp =
-      akademik.proporsiDinilaiPersen !== null && akademikLalu.proporsiDinilaiPersen !== null
-        ? akademik.proporsiDinilaiPersen - akademikLalu.proporsiDinilaiPersen
-        : null;
-    const rataNilaiDelta =
-      akademik.rataNilai !== null && akademikLalu.rataNilai !== null
-        ? akademik.rataNilai - akademikLalu.rataNilai
-        : null;
+    const hitungSelisih = (sekarang, sebelumnya) =>
+      sekarang !== null && sebelumnya !== null ? sekarang - sebelumnya : null;
 
     const bagianKurang = [];
     if (!kas.tersedia) bagianKurang.push("keuangan");
@@ -410,12 +543,12 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
     if (!akademik.tersedia) bagianKurang.push("akademik");
 
     return {
-      ...s,
+      ...sekolah,
       diperbaruiPada: bIni?.diperbaruiPada || null,
       siswa,
       siswaLalu,
-      siswaDelta: siswaPerubahan,
-      siswaDeltaPersen: siswaPerubahanPersen,
+      siswaDelta,
+      siswaDeltaPersen,
       guru,
       rombel,
       rasioSiswaGuru: bagiAman(siswa, guru),
@@ -426,352 +559,420 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
       akademik,
       akademikLalu,
       perubahanBulanLalu: {
-        kehadiranPp: kehadiranDeltaPp,
-        pengumpulanPp: pengumpulanDeltaPp,
-        dinilaiPp: dinilaiDeltaPp,
-        rataNilai: rataNilaiDelta,
+        kehadiranPp: hitungSelisih(akademik.kehadiranPersen, akademikLalu.kehadiranPersen),
+        pengumpulanPp: hitungSelisih(akademik.pengumpulanPersen, akademikLalu.pengumpulanPersen),
+        dinilaiPp: hitungSelisih(akademik.proporsiDinilaiPersen, akademikLalu.proporsiDinilaiPersen),
+        rataNilai: hitungSelisih(akademik.rataNilai, akademikLalu.rataNilai),
       },
       bagianKurang,
       laporanLengkap: bagianKurang.length === 0,
     };
   });
+}
 
-  // Cakupan data per bidang
-  const cakupanKas = buatCakupan(
-    targetSekolah,
-    perSekolahDetail.filter((d) => d.kas.tersedia).map((d) => d.id),
-  );
-  const cakupanSpp = buatCakupan(
-    targetSekolah,
-    perSekolahDetail.filter((d) => d.spp.tersedia).map((d) => d.id),
-  );
-  const cakupanAkademik = buatCakupan(
-    targetSekolah,
-    perSekolahDetail.filter((d) => d.akademik.tersedia).map((d) => d.id),
-  );
+/**
+ * Menjumlahkan kas dari seluruh sekolah yang memiliki data lengkap dalam satu kali iterasi.
+ */
+function hitungAgregasiKas({
+  perSekolahDetail,
+  targetSekolah,
+  cakupanKas,
+  bulanSebelumnyaKode,
+  bulanLabel,
+  tahunAjaran,
+}) {
+  let sumSaldoAwal = 0;
+  let sumPemasukan = 0;
+  let sumPengeluaran = 0;
 
-  const statusData =
-    cakupanKas.kosong && cakupanSpp.kosong && cakupanAkademik.kosong
-      ? "kosong"
-      : cakupanKas.lengkap && cakupanSpp.lengkap && cakupanAkademik.lengkap
-        ? "lengkap"
-        : "sebagian";
+  let jumlahKasLaluAda = 0;
+  let saldoAkhirBulanLalu = 0;
+  let selisihBulanLalu = 0;
 
-  const semuaWaktuUpdate = perSekolahDetail
-    .map((d) => d.diperbaruiPada)
-    .filter(Boolean)
-    .sort();
-  const diperbaruiTerakhir = semuaWaktuUpdate.at(-1) || null;
+  for (const detail of perSekolahDetail) {
+    if (detail.kas.tersedia) {
+      sumSaldoAwal += detail.kas.saldoAwal;
+      sumPemasukan += detail.kas.pemasukan;
+      sumPengeluaran += detail.kas.pengeluaran;
+    }
 
-  // Agregasi KAS bulan terpilih
-  const daftarKasAda = perSekolahDetail.filter((d) => d.kas.tersedia);
-  const sumSaldoAwal = daftarKasAda.reduce((acc, d) => acc + d.kas.saldoAwal, 0);
-  const sumPemasukan = daftarKasAda.reduce((acc, d) => acc + d.kas.pemasukan, 0);
-  const sumPengeluaran = daftarKasAda.reduce((acc, d) => acc + d.kas.pengeluaran, 0);
+    if (detail.kasLalu.tersedia) {
+      jumlahKasLaluAda += 1;
+      saldoAkhirBulanLalu += detail.kasLalu.saldoAkhir;
+      selisihBulanLalu += detail.kasLalu.selisih;
+    }
+  }
+
   const sumSelisih = sumPemasukan - sumPengeluaran;
   const sumSaldoAkhir = sumSaldoAwal + sumSelisih;
+  const kasBulanLaluLengkap = Boolean(bulanSebelumnyaKode) && jumlahKasLaluAda === targetSekolah.length;
 
-  // Pembanding kas bulan lalu hanya sah jika lengkap pada kedua bulan untuk cakupan sama
-  const daftarKasLaluAda = perSekolahDetail.filter((d) => d.kasLalu.tersedia);
-  const kasBulanLaluLengkap = Boolean(bulanSebelumnyaKode) && daftarKasLaluAda.length === targetSekolah.length;
-  const saldoAkhirBulanLalu = kasBulanLaluLengkap
-    ? daftarKasLaluAda.reduce((acc, d) => acc + d.kasLalu.saldoAkhir, 0)
-    : null;
-  const selisihBulanLalu = kasBulanLaluLengkap
-    ? daftarKasLaluAda.reduce((acc, d) => acc + d.kasLalu.selisih, 0)
-    : null;
+  let statusKas;
+  if (!cakupanKas.lengkap) {
+    statusKas = cakupanKas.kosong ? "kosong" : "sebagian";
+  } else if (sumSelisih < 0) {
+    statusKas = "defisit";
+  } else if (sumSelisih > 0) {
+    statusKas = "surplus";
+  } else {
+    statusKas = "seimbang";
+  }
 
-  const kasRingkasan = {
-    cakupan: cakupanKas,
-    saldoAwal: cakupanKas.lengkap ? sumSaldoAwal : null,
-    pemasukan: cakupanKas.lengkap ? sumPemasukan : null,
-    pengeluaran: cakupanKas.lengkap ? sumPengeluaran : null,
-    selisih: cakupanKas.lengkap ? sumSelisih : null,
-    saldoAkhir: cakupanKas.lengkap ? sumSaldoAkhir : null,
-    status: !cakupanKas.lengkap
-      ? cakupanKas.kosong
-        ? "kosong"
-        : "sebagian"
-      : sumSelisih < 0
-        ? "defisit"
-        : sumSelisih > 0
-          ? "surplus"
-          : "seimbang",
-    subtotalTersedia:
-      !cakupanKas.lengkap && !cakupanKas.kosong
-        ? {
-            saldoAwal: sumSaldoAwal,
-            pemasukan: sumPemasukan,
-            pengeluaran: sumPengeluaran,
-            selisih: sumSelisih,
-            saldoAkhir: sumSaldoAkhir,
-            labelCakupan: cakupanKas.label,
-            sekolahKurang: cakupanKas.sekolahKurang,
-          }
-        : null,
-    pembandingBulanLalu:
-      cakupanKas.lengkap && kasBulanLaluLengkap
-        ? {
-            bulan: bulanSebelumnyaKode,
-            labelBulan: labelBulan(bulanSebelumnyaKode),
-            saldoAkhirLalu: saldoAkhirBulanLalu,
-            perubahanSaldoAkhir: sumSaldoAkhir - saldoAkhirBulanLalu,
-            selisihLalu: selisihBulanLalu,
-            perubahanSelisih: sumSelisih - selisihBulanLalu,
-          }
-        : null,
-    alasanTanpaPembanding: !bulanSebelumnyaKode
-      ? `${bulanLabel} adalah bulan awal tahun ajaran ${tahunAjaran} pada data ini, sehingga belum memiliki pembanding bulan sebelumnya dalam periode yang sama.`
-      : !cakupanKas.lengkap || !kasBulanLaluLengkap
-        ? "Perbandingan dengan bulan sebelumnya belum dapat dihitung penuh karena sebagian laporan keuangan belum lengkap."
-        : null,
-  };
-
-  // Seri KAS Bulanan (Juli s.d. bulan terpilih)
-  const seriKasBulanan = tanpaLaporan
-    ? []
-    : daftarBulanTahunIni.slice(0, indeksBulanTerpilih + 1).map((itemBulan) => {
-        const peta = indeksBulanan.get(itemBulan.kode) || new Map();
-        const tersediaList = [];
-        const kurangNama = [];
-        for (const s of targetSekolah) {
-          const row = peta.get(s.id);
-          const mk = hitungMetrikKas(row?.kas);
-          if (mk.tersedia) tersediaList.push(mk);
-          else kurangNama.push(s.nama);
+  const subtotalTersedia =
+    !cakupanKas.lengkap && !cakupanKas.kosong
+      ? {
+          saldoAwal: sumSaldoAwal,
+          pemasukan: sumPemasukan,
+          pengeluaran: sumPengeluaran,
+          selisih: sumSelisih,
+          saldoAkhir: sumSaldoAkhir,
+          labelCakupan: cakupanKas.label,
+          sekolahKurang: cakupanKas.sekolahKurang,
         }
-        const lengkap = tersediaList.length === targetSekolah.length && targetSekolah.length > 0;
-        const kosong = tersediaList.length === 0;
-        const pms = tersediaList.reduce((a, x) => a + x.pemasukan, 0);
-        const pgl = tersediaList.reduce((a, x) => a + x.pengeluaran, 0);
-        const saw = tersediaList.reduce((a, x) => a + x.saldoAwal, 0);
-        const sls = pms - pgl;
-        const sak = saw + sls;
-        return {
-          bulan: itemBulan.kode,
-          label: itemBulan.label,
-          labelSingkat: itemBulan.labelSingkat,
-          terpilih: itemBulan.kode === bulan,
-          lengkap,
-          kosong,
-          tersedia: tersediaList.length,
-          totalSekolah: targetSekolah.length,
-          sekolahKurang: kurangNama,
-          pemasukan: lengkap ? pms : null,
-          pengeluaran: lengkap ? pgl : null,
-          selisih: lengkap ? sls : null,
-          saldoAwal: lengkap ? saw : null,
-          saldoAkhir: lengkap ? sak : null,
-          subtotalPemasukan: !lengkap && !kosong ? pms : null,
-          subtotalPengeluaran: !lengkap && !kosong ? pgl : null,
-          subtotalSelisih: !lengkap && !kosong ? sls : null,
-          defisit: lengkap ? sls < 0 : !kosong ? sls < 0 : false,
-        };
-      });
+      : null;
 
-  // Agregasi SPP bulan terpilih
-  const daftarSppAda = perSekolahDetail.filter((d) => d.spp.tersedia);
-  const sumLunas = daftarSppAda.reduce((a, d) => a + d.spp.lunas, 0);
-  const sumBelumJatuhTempo = daftarSppAda.reduce((a, d) => a + d.spp.belumJatuhTempo, 0);
-  const sumMenunggak = daftarSppAda.reduce((a, d) => a + d.spp.menunggak, 0);
+  const pembandingBulanLalu =
+    cakupanKas.lengkap && kasBulanLaluLengkap
+      ? {
+          bulan: bulanSebelumnyaKode,
+          labelBulan: labelBulan(bulanSebelumnyaKode),
+          saldoAkhirLalu: saldoAkhirBulanLalu,
+          perubahanSaldoAkhir: sumSaldoAkhir - saldoAkhirBulanLalu,
+          selisihLalu: selisihBulanLalu,
+          perubahanSelisih: sumSelisih - selisihBulanLalu,
+        }
+      : null;
+
+  let alasanTanpaPembanding = null;
+  if (!bulanSebelumnyaKode) {
+    alasanTanpaPembanding = `${bulanLabel} adalah bulan awal tahun ajaran ${tahunAjaran} pada data ini, sehingga belum memiliki pembanding bulan sebelumnya dalam periode yang sama.`;
+  } else if (!cakupanKas.lengkap || !kasBulanLaluLengkap) {
+    alasanTanpaPembanding =
+      "Perbandingan dengan bulan sebelumnya belum dapat dihitung penuh karena sebagian laporan keuangan belum lengkap.";
+  }
+
+  return {
+    sumSelisih,
+    sumSaldoAkhir,
+    ringkasan: {
+      cakupan: cakupanKas,
+      saldoAwal: cakupanKas.lengkap ? sumSaldoAwal : null,
+      pemasukan: cakupanKas.lengkap ? sumPemasukan : null,
+      pengeluaran: cakupanKas.lengkap ? sumPengeluaran : null,
+      selisih: cakupanKas.lengkap ? sumSelisih : null,
+      saldoAkhir: cakupanKas.lengkap ? sumSaldoAkhir : null,
+      status: statusKas,
+      subtotalTersedia,
+      pembandingBulanLalu,
+      alasanTanpaPembanding,
+    },
+  };
+}
+
+/**
+ * Membangun seri grafik kas bulanan dari bulan pertama tahun ajaran sampai bulan terpilih.
+ */
+function hitungSeriKasBulanan({
+  tanpaLaporan,
+  daftarBulanTahunIni,
+  indeksBulanTerpilih,
+  indeksBulanan,
+  targetSekolah,
+  bulanTerpilih,
+}) {
+  if (tanpaLaporan) return [];
+
+  return daftarBulanTahunIni.slice(0, indeksBulanTerpilih + 1).map((itemBulan) => {
+    const petaBulan = indeksBulanan.get(itemBulan.kode) || new Map();
+    const kurangNama = [];
+    let jumlahTersedia = 0;
+    let pemasukan = 0;
+    let pengeluaran = 0;
+    let saldoAwal = 0;
+
+    for (const sekolah of targetSekolah) {
+      const baris = petaBulan.get(sekolah.id);
+      const metrikKas = hitungMetrikKas(baris?.kas);
+      if (metrikKas.tersedia) {
+        jumlahTersedia += 1;
+        pemasukan += metrikKas.pemasukan;
+        pengeluaran += metrikKas.pengeluaran;
+        saldoAwal += metrikKas.saldoAwal;
+      } else {
+        kurangNama.push(sekolah.nama);
+      }
+    }
+
+    const lengkap = jumlahTersedia === targetSekolah.length && targetSekolah.length > 0;
+    const kosong = jumlahTersedia === 0;
+    const selisih = pemasukan - pengeluaran;
+    const saldoAkhir = saldoAwal + selisih;
+
+    return {
+      bulan: itemBulan.kode,
+      label: itemBulan.label,
+      labelSingkat: itemBulan.labelSingkat,
+      terpilih: itemBulan.kode === bulanTerpilih,
+      lengkap,
+      kosong,
+      tersedia: jumlahTersedia,
+      totalSekolah: targetSekolah.length,
+      sekolahKurang: kurangNama,
+      pemasukan: lengkap ? pemasukan : null,
+      pengeluaran: lengkap ? pengeluaran : null,
+      selisih: lengkap ? selisih : null,
+      saldoAwal: lengkap ? saldoAwal : null,
+      saldoAkhir: lengkap ? saldoAkhir : null,
+      subtotalPemasukan: !lengkap && !kosong ? pemasukan : null,
+      subtotalPengeluaran: !lengkap && !kosong ? pengeluaran : null,
+      subtotalSelisih: !lengkap && !kosong ? selisih : null,
+      defisit: kosong ? false : selisih < 0,
+    };
+  });
+}
+
+/**
+ * Menjumlahkan metrik SPP seluruh sekolah dalam satu iterasi dan menghitung persentase berbobot.
+ */
+function hitungAgregasiSpp(perSekolahDetail, cakupanSpp, isSimulasi = true) {
+  let sumLunas = 0;
+  let sumBelumJatuhTempo = 0;
+  let sumMenunggak = 0;
+  let sumTotalTagihan = 0;
+  let sumPembayaranTercatat = 0;
+  let sumNominalBelumJatuhTempo = 0;
+  let sumNominalTunggakan = 0;
+
+  for (const detail of perSekolahDetail) {
+    if (!detail.spp.tersedia) continue;
+    sumLunas += detail.spp.lunas;
+    sumBelumJatuhTempo += detail.spp.belumJatuhTempo;
+    sumMenunggak += detail.spp.menunggak;
+    sumTotalTagihan += detail.spp.totalTagihan;
+    sumPembayaranTercatat += detail.spp.pembayaranTercatat;
+    sumNominalBelumJatuhTempo += detail.spp.nominalBelumJatuhTempo;
+    sumNominalTunggakan += detail.spp.nominalTunggakan;
+  }
+
   const sumTertagih = sumLunas + sumBelumJatuhTempo + sumMenunggak;
-  const sumTotalTagihan = daftarSppAda.reduce((a, d) => a + d.spp.totalTagihan, 0);
-  const sumPembayaranTercatat = daftarSppAda.reduce((a, d) => a + d.spp.pembayaranTercatat, 0);
-  const sumNominalBelumJatuhTempo = daftarSppAda.reduce((a, d) => a + d.spp.nominalBelumJatuhTempo, 0);
-  const sumNominalTunggakan = daftarSppAda.reduce((a, d) => a + d.spp.nominalTunggakan, 0);
   const sumSisaBelumDibayar = sumNominalBelumJatuhTempo + sumNominalTunggakan;
 
-  const pLunas = persenAman(sumLunas, sumTertagih);
-  const pBelum = persenAman(sumBelumJatuhTempo, sumTertagih);
-  const pMenunggak = persenAman(sumMenunggak, sumTertagih);
+  const persenLunas = persenAman(sumLunas, sumTertagih);
+  const persenBelumJatuhTempo = persenAman(sumBelumJatuhTempo, sumTertagih);
+  const persenMenunggak = persenAman(sumMenunggak, sumTertagih);
 
-  const sppRingkasan = {
-    cakupan: cakupanSpp,
-    lunas: cakupanSpp.lengkap ? sumLunas : null,
-    belumJatuhTempo: cakupanSpp.lengkap ? sumBelumJatuhTempo : null,
-    menunggak: cakupanSpp.lengkap ? sumMenunggak : null,
-    totalTertagih: cakupanSpp.lengkap ? sumTertagih : null,
-    persenLunas: cakupanSpp.lengkap ? pLunas : null,
-    persenBelumJatuhTempo: cakupanSpp.lengkap ? pBelum : null,
-    persenMenunggak: cakupanSpp.lengkap ? pMenunggak : null,
-    totalTagihan: cakupanSpp.lengkap ? sumTotalTagihan : null,
-    pembayaranTercatat: cakupanSpp.lengkap ? sumPembayaranTercatat : null,
-    nominalBelumJatuhTempo: cakupanSpp.lengkap ? sumNominalBelumJatuhTempo : null,
-    nominalTunggakan: cakupanSpp.lengkap ? sumNominalTunggakan : null,
-    sisaBelumDibayar: cakupanSpp.lengkap ? sumSisaBelumDibayar : null,
-    subtotalTersedia:
-      !cakupanSpp.lengkap && !cakupanSpp.kosong
-        ? {
-            lunas: sumLunas,
-            belumJatuhTempo: sumBelumJatuhTempo,
-            menunggak: sumMenunggak,
-            totalTertagih: sumTertagih,
-            persenLunas: pLunas,
-            persenBelumJatuhTempo: pBelum,
-            persenMenunggak: pMenunggak,
-            totalTagihan: sumTotalTagihan,
-            pembayaranTercatat: sumPembayaranTercatat,
-            nominalBelumJatuhTempo: sumNominalBelumJatuhTempo,
-            nominalTunggakan: sumNominalTunggakan,
-            sisaBelumDibayar: sumSisaBelumDibayar,
-            labelCakupan: cakupanSpp.label,
-            sekolahKurang: cakupanSpp.sekolahKurang,
-          }
+  const subtotalTersedia =
+    !cakupanSpp.lengkap && !cakupanSpp.kosong
+      ? {
+          lunas: sumLunas,
+          belumJatuhTempo: sumBelumJatuhTempo,
+          menunggak: sumMenunggak,
+          totalTertagih: sumTertagih,
+          persenLunas,
+          persenBelumJatuhTempo,
+          persenMenunggak,
+          totalTagihan: sumTotalTagihan,
+          pembayaranTercatat: sumPembayaranTercatat,
+          nominalBelumJatuhTempo: sumNominalBelumJatuhTempo,
+          nominalTunggakan: sumNominalTunggakan,
+          sisaBelumDibayar: sumSisaBelumDibayar,
+          labelCakupan: cakupanSpp.label,
+          sekolahKurang: cakupanSpp.sekolahKurang,
+        }
+      : null;
+
+  return {
+    sumMenunggak,
+    sumTertagih,
+    sumNominalTunggakan,
+    persenMenunggak,
+    ringkasan: {
+      cakupan: cakupanSpp,
+      lunas: cakupanSpp.lengkap ? sumLunas : null,
+      belumJatuhTempo: cakupanSpp.lengkap ? sumBelumJatuhTempo : null,
+      menunggak: cakupanSpp.lengkap ? sumMenunggak : null,
+      totalTertagih: cakupanSpp.lengkap ? sumTertagih : null,
+      persenLunas: cakupanSpp.lengkap ? persenLunas : null,
+      persenBelumJatuhTempo: cakupanSpp.lengkap ? persenBelumJatuhTempo : null,
+      persenMenunggak: cakupanSpp.lengkap ? persenMenunggak : null,
+      totalTagihan: cakupanSpp.lengkap ? sumTotalTagihan : null,
+      pembayaranTercatat: cakupanSpp.lengkap ? sumPembayaranTercatat : null,
+      nominalBelumJatuhTempo: cakupanSpp.lengkap ? sumNominalBelumJatuhTempo : null,
+      nominalTunggakan: cakupanSpp.lengkap ? sumNominalTunggakan : null,
+      sisaBelumDibayar: cakupanSpp.lengkap ? sumSisaBelumDibayar : null,
+      subtotalTersedia,
+      catatanPembulatan: cakupanSpp.lengkap
+        ? cekCatatanPembulatanPersen(persenLunas, persenBelumJatuhTempo, persenMenunggak)
         : null,
-    catatanPembulatan: cakupanSpp.lengkap ? cekPembulatanPersen(pLunas, pBelum, pMenunggak) : null,
-    batasan:
-      "Pada simulasi ini, setiap siswa memiliki satu tagihan SPP utuh per bulan tanpa cicilan. Pembayaran SPP tercatat sudah termasuk di dalam pemasukan kas dan tidak dijumlahkan ulang.",
-    perSekolah: perSekolahDetail.map((d) => ({
-      id: d.id,
-      nama: d.nama,
-      jenjang: d.jenjang,
-      ...d.spp,
-    })),
+      batasan: isSimulasi
+        ? "Pada simulasi ini, setiap siswa memiliki satu tagihan SPP utuh per bulan tanpa cicilan. Pembayaran SPP tercatat sudah termasuk di dalam pemasukan kas dan tidak dijumlahkan ulang."
+        : "Pembayaran SPP tercatat dihitung dari tabel pembayaran database dan sudah termasuk di dalam pemasukan kas (tidak dijumlahkan ulang).",
+      perSekolah: perSekolahDetail.map((detail) => ({
+        id: detail.id,
+        nama: detail.nama,
+        jenjang: detail.jenjang,
+        ...detail.spp,
+      })),
+    },
   };
+}
 
-  // Agregasi AKADEMIK (berbobot dari total pembilang / total penyebut!)
-  const daftarAkAda = perSekolahDetail.filter((d) => d.akademik.tersedia);
-  const sumHadir = daftarAkAda.reduce((a, d) => a + d.akademik.hadir, 0);
-  const sumKesempatan = daftarAkAda.reduce((a, d) => a + d.akademik.kesempatanHadir, 0);
-  const sumTugas = daftarAkAda.reduce((a, d) => a + d.akademik.tugasWajib, 0);
-  const sumMasuk = daftarAkAda.reduce((a, d) => a + d.akademik.jawabanMasuk, 0);
-  const sumDinilai = daftarAkAda.reduce((a, d) => a + d.akademik.jawabanDinilai, 0);
-  const sumSkor = daftarAkAda.reduce((a, d) => a + d.akademik.totalSkor, 0);
+/**
+ * Menjumlahkan metrik akademik secara berbobot (total pembilang / total penyebut),
+ * bukan merata-ratakan persentase antar sekolah.
+ */
+function hitungAgregasiAkademik({ perSekolahDetail, targetSekolah, cakupanAkademik, bulanSebelumnyaKode }) {
+  let sumHadir = 0;
+  let sumKesempatan = 0;
+  let sumTugas = 0;
+  let sumMasuk = 0;
+  let sumDinilai = 0;
+  let sumSkor = 0;
 
-  const daftarAkLaluAda = perSekolahDetail.filter((d) => d.akademikLalu.tersedia);
-  const akLaluLengkap = Boolean(bulanSebelumnyaKode) && daftarAkLaluAda.length === targetSekolah.length;
+  let jumlahLaluAda = 0;
+  let laluHadir = 0;
+  let laluKesempatan = 0;
+  let laluTugas = 0;
+  let laluMasuk = 0;
+  let laluDinilai = 0;
+  let laluSkor = 0;
+
+  for (const detail of perSekolahDetail) {
+    if (detail.akademik.tersedia) {
+      sumHadir += detail.akademik.hadir;
+      sumKesempatan += detail.akademik.kesempatanHadir;
+      sumTugas += detail.akademik.tugasWajib;
+      sumMasuk += detail.akademik.jawabanMasuk;
+      sumDinilai += detail.akademik.jawabanDinilai;
+      sumSkor += detail.akademik.totalSkor;
+    }
+
+    if (detail.akademikLalu.tersedia) {
+      jumlahLaluAda += 1;
+      laluHadir += detail.akademikLalu.hadir;
+      laluKesempatan += detail.akademikLalu.kesempatanHadir;
+      laluTugas += detail.akademikLalu.tugasWajib;
+      laluMasuk += detail.akademikLalu.jawabanMasuk;
+      laluDinilai += detail.akademikLalu.jawabanDinilai;
+      laluSkor += detail.akademikLalu.totalSkor;
+    }
+  }
+
   const kehadiranGabungan = persenAman(sumHadir, sumKesempatan);
   const pengumpulanGabungan = persenAman(sumMasuk, sumTugas);
   const dinilaiGabungan = persenAman(sumDinilai, sumMasuk);
   const rataNilaiGabungan = bagiAman(sumSkor, sumDinilai);
 
-  let akPembanding = null;
+  const akLaluLengkap = Boolean(bulanSebelumnyaKode) && jumlahLaluAda === targetSekolah.length;
+  let pembandingBulanLalu = null;
+
   if (cakupanAkademik.lengkap && akLaluLengkap) {
-    const lHadir = daftarAkLaluAda.reduce((a, d) => a + d.akademikLalu.hadir, 0);
-    const lKesempatan = daftarAkLaluAda.reduce((a, d) => a + d.akademikLalu.kesempatanHadir, 0);
-    const lTugas = daftarAkLaluAda.reduce((a, d) => a + d.akademikLalu.tugasWajib, 0);
-    const lMasuk = daftarAkLaluAda.reduce((a, d) => a + d.akademikLalu.jawabanMasuk, 0);
-    const lDinilai = daftarAkLaluAda.reduce((a, d) => a + d.akademikLalu.jawabanDinilai, 0);
-    const lSkor = daftarAkLaluAda.reduce((a, d) => a + d.akademikLalu.totalSkor, 0);
-    const lKeh = persenAman(lHadir, lKesempatan);
-    const lPeng = persenAman(lMasuk, lTugas);
-    const lDin = persenAman(lDinilai, lMasuk);
-    const lNilai = bagiAman(lSkor, lDinilai);
-    akPembanding = {
+    const laluKehadiran = persenAman(laluHadir, laluKesempatan);
+    const laluPengumpulan = persenAman(laluMasuk, laluTugas);
+    const laluPersenDinilai = persenAman(laluDinilai, laluMasuk);
+    const laluRataNilai = bagiAman(laluSkor, laluDinilai);
+
+    pembandingBulanLalu = {
       bulan: bulanSebelumnyaKode,
       labelBulan: labelBulan(bulanSebelumnyaKode),
-      kehadiranPp: kehadiranGabungan !== null && lKeh !== null ? kehadiranGabungan - lKeh : null,
-      pengumpulanPp: pengumpulanGabungan !== null && lPeng !== null ? pengumpulanGabungan - lPeng : null,
-      dinilaiPp: dinilaiGabungan !== null && lDin !== null ? dinilaiGabungan - lDin : null,
-      rataNilai: rataNilaiGabungan !== null && lNilai !== null ? rataNilaiGabungan - lNilai : null,
+      kehadiranPp:
+        kehadiranGabungan !== null && laluKehadiran !== null ? kehadiranGabungan - laluKehadiran : null,
+      pengumpulanPp:
+        pengumpulanGabungan !== null && laluPengumpulan !== null
+          ? pengumpulanGabungan - laluPengumpulan
+          : null,
+      dinilaiPp:
+        dinilaiGabungan !== null && laluPersenDinilai !== null ? dinilaiGabungan - laluPersenDinilai : null,
+      rataNilai:
+        rataNilaiGabungan !== null && laluRataNilai !== null ? rataNilaiGabungan - laluRataNilai : null,
     };
   }
 
-  const akademikRingkasan = {
-    cakupan: cakupanAkademik,
-    hadir: cakupanAkademik.lengkap ? sumHadir : null,
-    kesempatanHadir: cakupanAkademik.lengkap ? sumKesempatan : null,
-    kehadiranPersen: cakupanAkademik.lengkap ? kehadiranGabungan : null,
-    tugasWajib: cakupanAkademik.lengkap ? sumTugas : null,
-    jawabanMasuk: cakupanAkademik.lengkap ? sumMasuk : null,
-    pengumpulanPersen: cakupanAkademik.lengkap ? pengumpulanGabungan : null,
-    jawabanDinilai: cakupanAkademik.lengkap ? sumDinilai : null,
-    proporsiDinilaiPersen: cakupanAkademik.lengkap ? dinilaiGabungan : null,
-    totalSkor: cakupanAkademik.lengkap ? sumSkor : null,
-    rataNilai: cakupanAkademik.lengkap ? rataNilaiGabungan : null,
-    subtotalTersedia:
-      !cakupanAkademik.lengkap && !cakupanAkademik.kosong
-        ? {
-            hadir: sumHadir,
-            kesempatanHadir: sumKesempatan,
-            kehadiranPersen: kehadiranGabungan,
-            tugasWajib: sumTugas,
-            jawabanMasuk: sumMasuk,
-            pengumpulanPersen: pengumpulanGabungan,
-            jawabanDinilai: sumDinilai,
-            proporsiDinilaiPersen: dinilaiGabungan,
-            totalSkor: sumSkor,
-            rataNilai: rataNilaiGabungan,
-            labelCakupan: cakupanAkademik.label,
-            sekolahKurang: cakupanAkademik.sekolahKurang,
-          }
-        : null,
-    pembandingBulanLalu: akPembanding,
-    penjelasanRumus: {
-      kehadiran:
-        "Kehadiran = total kehadiran dibagi total kesempatan hadir (jumlah siswa × hari belajar), lalu dikali 100%. Untuk gabungan yayasan, pembilang dan penyebut dijumlahkan dulu agar sekolah bersiswa lebih banyak terhitung proporsional.",
-      pengumpulan:
-        "Pengumpulan tugas = jumlah jawaban masuk dibagi jumlah tugas wajib dikali 100%. Dihitung berbobot dari total jawaban seluruh sekolah.",
-      dinilai:
-        "Jawaban dinilai = jumlah jawaban yang sudah diberi nilai dibagi jumlah jawaban masuk dikali 100%. Jika jawaban masuk 0, tampil 'Belum ada data'.",
-      rataNilai:
-        "Rata-rata nilai = total skor dibagi jumlah jawaban yang sudah dinilai. Nilai lintas jenjang (SD hingga SMK) tidak boleh dipakai untuk menentukan peringkat sekolah terbaik karena mata pelajaran dan tingkat kesulitannya berbeda.",
+  const subtotalTersedia =
+    !cakupanAkademik.lengkap && !cakupanAkademik.kosong
+      ? {
+          hadir: sumHadir,
+          kesempatanHadir: sumKesempatan,
+          kehadiranPersen: kehadiranGabungan,
+          tugasWajib: sumTugas,
+          jawabanMasuk: sumMasuk,
+          pengumpulanPersen: pengumpulanGabungan,
+          jawabanDinilai: sumDinilai,
+          proporsiDinilaiPersen: dinilaiGabungan,
+          totalSkor: sumSkor,
+          rataNilai: rataNilaiGabungan,
+          labelCakupan: cakupanAkademik.label,
+          sekolahKurang: cakupanAkademik.sekolahKurang,
+        }
+      : null;
+
+  return {
+    sumHadir,
+    sumKesempatan,
+    sumMasuk,
+    sumTugas,
+    kehadiranGabungan,
+    pengumpulanGabungan,
+    ringkasan: {
+      cakupan: cakupanAkademik,
+      hadir: cakupanAkademik.lengkap ? sumHadir : null,
+      kesempatanHadir: cakupanAkademik.lengkap ? sumKesempatan : null,
+      kehadiranPersen: cakupanAkademik.lengkap ? kehadiranGabungan : null,
+      tugasWajib: cakupanAkademik.lengkap ? sumTugas : null,
+      jawabanMasuk: cakupanAkademik.lengkap ? sumMasuk : null,
+      pengumpulanPersen: cakupanAkademik.lengkap ? pengumpulanGabungan : null,
+      jawabanDinilai: cakupanAkademik.lengkap ? sumDinilai : null,
+      proporsiDinilaiPersen: cakupanAkademik.lengkap ? dinilaiGabungan : null,
+      totalSkor: cakupanAkademik.lengkap ? sumSkor : null,
+      rataNilai: cakupanAkademik.lengkap ? rataNilaiGabungan : null,
+      subtotalTersedia,
+      pembandingBulanLalu,
+      penjelasanRumus: {
+        kehadiran:
+          "Kehadiran = total kehadiran dibagi total kesempatan hadir (jumlah siswa × hari belajar), lalu dikali 100%. Untuk gabungan yayasan, pembilang dan penyebut dijumlahkan dulu agar sekolah bersiswa lebih banyak terhitung proporsional.",
+        pengumpulan:
+          "Pengumpulan tugas = jumlah jawaban masuk dibagi jumlah tugas wajib dikali 100%. Dihitung berbobot dari total jawaban seluruh sekolah.",
+        dinilai:
+          "Jawaban dinilai = jumlah jawaban yang sudah diberi nilai dibagi jumlah jawaban masuk dikali 100%. Jika jawaban masuk 0, tampil 'Belum ada data'.",
+        rataNilai:
+          "Rata-rata nilai = total skor dibagi jumlah jawaban yang sudah dinilai. Nilai lintas jenjang (SD hingga SMK) tidak boleh dipakai untuk menentukan peringkat sekolah terbaik karena mata pelajaran dan tingkat kesulitannya berbeda.",
+      },
+      perSekolah: perSekolahDetail.map((detail) => ({
+        id: detail.id,
+        nama: detail.nama,
+        jenjang: detail.jenjang,
+        ...detail.akademik,
+        perubahanBulanLalu: detail.perubahanBulanLalu,
+      })),
     },
-    perSekolah: perSekolahDetail.map((d) => ({
-      id: d.id,
-      nama: d.nama,
-      jenjang: d.jenjang,
-      ...d.akademik,
-      perubahanBulanLalu: d.perubahanBulanLalu,
-    })),
+  };
+}
+
+/**
+ * Menyusun daftar peringatan per sekolah sesuai ambang simulasi.
+ * Peringatan dihitung per sekolah agar defisit atau penurunan di satu sekolah tidak tertutup total gabungan.
+ */
+function buatDaftarPeringatan({
+  perSekolahDetail,
+  targetSekolah,
+  bulan,
+  bulanLabel,
+  bulanSebelumnyaKode,
+  aturan,
+  isSimulasi,
+}) {
+  const peringatan = [];
+  const peringatanPerSekolah = new Map(targetSekolah.map((sekolah) => [sekolah.id, []]));
+
+  const tambahPeringatan = (item) => {
+    peringatan.push(item);
+    peringatanPerSekolah.get(item.sekolahId).push(item);
   };
 
-  // Tren siswa 5 tahun ajaran sampai tahun terpilih (tanpa mengarang tahun yang tidak ada)
-  const tahunSampaiIni = semuaTahunRiwayat.filter((th) => th <= tahunAjaran).slice(-5);
-  const trenSiswa = tahunSampaiIni.map((th) => {
-    const peta = indeksTahunan.get(th) || new Map();
-    const perSekolah = {};
-    let total = 0;
-    let lengkap = true;
-    for (const s of targetSekolah) {
-      const r = peta.get(s.id);
-      if (r && isAngkaValid(r.siswa)) {
-        perSekolah[s.id] = r.siswa;
-        total += r.siswa;
-      } else {
-        perSekolah[s.id] = null;
-        lengkap = false;
-      }
-    }
-    return {
-      tahunAjaran: th,
-      terpilih: th === tahunAjaran,
-      total: lengkap ? total : null,
-      perSekolah,
-    };
-  });
-
-  // Persebaran siswa (donat untuk semua sekolah, perbandingan tahunan untuk 1 sekolah)
-  const persebaranSiswa = modeTunggal
-    ? {
-        mode: "perbandingan-tahunan",
-        sekolahNama: sekolahAktif.nama,
-        tahunIni: tahunAjaran,
-        siswaTahunIni: perSekolahDetail[0]?.siswa ?? null,
-        tahunSebelumnya,
-        siswaTahunSebelumnya: perSekolahDetail[0]?.siswaLalu ?? null,
-        selisih: perSekolahDetail[0]?.siswaDelta ?? null,
-        persen: perSekolahDetail[0]?.siswaDeltaPersen ?? null,
-      }
-    : {
-        mode: "donat",
-        total: tahunanLengkap ? totalSiswa : null,
-        item: perSekolahDetail.map((d) => ({
-          id: d.id,
-          nama: d.nama,
-          jenjang: d.jenjang,
-          siswa: d.siswa,
-          persen: tahunanLengkap ? persenAman(d.siswa, totalSiswa) : null,
-        })),
-      };
-
-  // Pembuatan daftar peringatan per sekolah (tidak boleh tertutup surplus gabungan!)
-  const peringatan = [];
-  const peringatanPerSekolah = new Map(targetSekolah.map((s) => [s.id, []]));
-
   for (const d of perSekolahDetail) {
+    // Prioritas 1: Laporan bagian tertentu belum masuk
     if (aturan.peringatanDataKurang && d.bagianKurang.length > 0) {
-      const item = {
+      tambahPeringatan({
         id: `kelengkapan-${d.id}-${bulan}`,
         tingkat: "tinggi",
         prioritas: 1,
@@ -780,21 +981,20 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
         sekolahNama: d.nama,
         jenjang: d.jenjang,
         judul: `Laporan ${d.bagianKurang.join(" & ")} ${d.nama} belum masuk`,
-        angkaUtama: `Belum tersedia`,
+        angkaUtama: "Belum tersedia",
         periodeLabel: bulanLabel,
         penjelasan: `Bagian ${d.bagianKurang.join(", ")} untuk ${d.nama} pada ${bulanLabel} belum tersedia, sehingga total gabungan tidak dihitung penuh.`,
         labelAksi: `Cek data ${d.jenjang}`,
         tujuanMenu: "sekolah",
         tujuanSekolah: d.id,
         fokusBagian: "detail",
-      };
-      peringatan.push(item);
-      peringatanPerSekolah.get(d.id).push(item);
+      });
     }
 
+    // Prioritas 2: Defisit kas bulanan
     if (d.kas.tersedia && d.kas.selisih < aturan.kasDefisitBatas) {
       const nominalDefisit = Math.abs(d.kas.selisih);
-      const item = {
+      tambahPeringatan({
         id: `defisit-${d.id}-${bulan}`,
         tingkat: "tinggi",
         prioritas: 2,
@@ -810,21 +1010,22 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
         tujuanMenu: "keuangan",
         tujuanSekolah: d.id,
         fokusBagian: "kas",
-      };
-      peringatan.push(item);
-      peringatanPerSekolah.get(d.id).push(item);
+      });
     }
 
+    // Prioritas 3: Kehadiran siswa di bawah ambang minimal
     if (
       d.akademik.tersedia &&
       d.akademik.kehadiranPersen !== null &&
       d.akademik.kehadiranPersen < aturan.kehadiranMinPersen
     ) {
+      const perubahanKehadiran = d.perubahanBulanLalu.kehadiranPp;
       const infoTurun =
-        d.perubahanBulanLalu.kehadiranPp !== null && d.perubahanBulanLalu.kehadiranPp < 0
-          ? `, turun ${fmtDesimal1.format(Math.abs(d.perubahanBulanLalu.kehadiranPp))} poin persentase dari ${labelBulan(bulanSebelumnyaKode)}`
+        perubahanKehadiran !== null && perubahanKehadiran < 0
+          ? `, turun ${formatDesimalId.format(Math.abs(perubahanKehadiran))} poin persentase dari ${labelBulan(bulanSebelumnyaKode)}`
           : "";
-      const item = {
+
+      tambahPeringatan({
         id: `kehadiran-${d.id}-${bulan}`,
         tingkat: "sedang",
         prioritas: 3,
@@ -835,22 +1036,21 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
         judul: `Kehadiran ${d.nama} di bawah ${aturan.kehadiranMinPersen}%`,
         angkaUtama: formatPersenTeks(d.akademik.kehadiranPersen),
         periodeLabel: bulanLabel,
-        penjelasan: `Kehadiran tercatat ${formatPersenTeks(d.akademik.kehadiranPersen)} (${fmtAngka.format(d.akademik.hadir)} dari ${fmtAngka.format(d.akademik.kesempatanHadir)} kesempatan hadir)${infoTurun}. Perlu dicek bersama pihak sekolah.`,
+        penjelasan: `Kehadiran tercatat ${formatPersenTeks(d.akademik.kehadiranPersen)} (${formatAngkaId.format(d.akademik.hadir)} dari ${formatAngkaId.format(d.akademik.kesempatanHadir)} kesempatan hadir)${infoTurun}. Perlu dicek bersama pihak sekolah.`,
         labelAksi: `Cek akademik ${d.jenjang}`,
         tujuanMenu: "akademik",
         tujuanSekolah: d.id,
         fokusBagian: "kehadiran",
-      };
-      peringatan.push(item);
-      peringatanPerSekolah.get(d.id).push(item);
+      });
     }
 
+    // Prioritas 4: Persentase siswa menunggak SPP melewati ambang
     if (
       d.spp.tersedia &&
       d.spp.persenMenunggak !== null &&
       d.spp.persenMenunggak >= aturan.tunggakanMinPersen
     ) {
-      const item = {
+      tambahPeringatan({
         id: `spp-${d.id}-${bulan}`,
         tingkat: "sedang",
         prioritas: 4,
@@ -859,40 +1059,48 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
         sekolahNama: d.nama,
         jenjang: d.jenjang,
         judul: `Tunggakan SPP ${d.nama} mencapai ${formatPersenTeks(d.spp.persenMenunggak)}`,
-        angkaUtama: `${fmtAngka.format(d.spp.menunggak)} siswa (${formatRupiahTeks(d.spp.nominalTunggakan)})`,
+        angkaUtama: `${formatAngkaId.format(d.spp.menunggak)} siswa (${formatRupiahTeks(d.spp.nominalTunggakan)})`,
         periodeLabel: bulanLabel,
-        penjelasan: `${fmtAngka.format(d.spp.menunggak)} dari ${fmtAngka.format(d.spp.totalTertagih)} siswa (${formatPersenTeks(d.spp.persenMenunggak)}) menunggak SPP sebesar ${formatRupiahTeks(d.spp.nominalTunggakan)}, melewati ambang simulasi ${aturan.tunggakanMinPersen}%.`,
+        penjelasan: `${formatAngkaId.format(d.spp.menunggak)} dari ${formatAngkaId.format(d.spp.totalTertagih)} siswa (${formatPersenTeks(d.spp.persenMenunggak)}) menunggak SPP sebesar ${formatRupiahTeks(d.spp.nominalTunggakan)}, melewati ambang ${isSimulasi ? "simulasi " : ""}${aturan.tunggakanMinPersen}%.`,
         labelAksi: `Cek SPP ${d.jenjang}`,
         tujuanMenu: "keuangan",
         tujuanSekolah: d.id,
         fokusBagian: "spp",
-      };
-      peringatan.push(item);
-      peringatanPerSekolah.get(d.id).push(item);
+      });
     }
   }
 
   peringatan.sort((a, b) => a.prioritas - b.prioritas);
+  return { peringatan, peringatanPerSekolah };
+}
 
-  // Tabel kondisi sekolah
-  const tabelSekolah = perSekolahDetail.map((d) => {
+/**
+ * Menyusun baris tabel kondisi operasional setiap sekolah beserta status ringkasnya.
+ */
+function buatTabelSekolah(perSekolahDetail, peringatanPerSekolah, isSimulasi = true) {
+  return perSekolahDetail.map((d) => {
     const daftarAlert = peringatanPerSekolah.get(d.id) || [];
+
     let status = "aman";
     let labelStatus = "Aman";
-    let alasanStatus = "Kas surplus/seimbang, kehadiran dan tunggakan dalam batas simulasi.";
+    let alasanStatus = isSimulasi
+      ? "Kas surplus/seimbang, kehadiran dan tunggakan dalam batas simulasi."
+      : "Kas surplus/seimbang, kehadiran dan tunggakan dalam batas normal.";
+
     if (!d.laporanLengkap) {
       status = "data-kurang";
       labelStatus = "Data belum lengkap";
       alasanStatus = `Laporan ${d.bagianKurang.join(" & ")} belum tersedia.`;
-    } else if (daftarAlert.some((p) => p.tingkat === "tinggi")) {
+    } else if (daftarAlert.some((item) => item.tingkat === "tinggi")) {
       status = "penting";
       labelStatus = "Perlu tindakan";
-      alasanStatus = daftarAlert.map((p) => p.judul).join("; ");
+      alasanStatus = daftarAlert.map((item) => item.judul).join("; ");
     } else if (daftarAlert.length > 0) {
       status = "perlu-ditinjau";
       labelStatus = "Perlu ditinjau";
-      alasanStatus = daftarAlert.map((p) => p.judul).join("; ");
+      alasanStatus = daftarAlert.map((item) => item.judul).join("; ");
     }
+
     return {
       id: d.id,
       nama: d.nama,
@@ -922,81 +1130,333 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
       diperbaruiPada: d.diperbaruiPada,
     };
   });
+}
 
-  // Kesimpulan singkat otomatis yang menjawab 3 pertanyaan inti berdasarkan angka nyata
+/**
+ * Menyusun kalimat kesimpulan otomatis untuk 4 bidang (keuangan, SPP, siswa, akademik).
+ */
+function buatKesimpulanOtomatis({
+  modeTunggal,
+  sekolahAktif,
+  perSekolahDetail,
+  bulanLabel,
+  tahunAjaran,
+  tahunSebelumnya,
+  aturan,
+  cakupanKas,
+  cakupanSpp,
+  cakupanAkademik,
+  agregasiTahunan,
+  agregasiKas,
+  agregasiSpp,
+  agregasiAkademik,
+}) {
+  // 1. Kesimpulan Keuangan
   const sekolahDefisit = perSekolahDetail.filter((d) => d.kas.tersedia && d.kas.selisih < 0);
-  let kesimpulanKeuangan = "";
+  let keuangan;
+
   if (cakupanKas.kosong) {
-    kesimpulanKeuangan = `Belum ada laporan keuangan pada ${bulanLabel}.`;
+    keuangan = `Belum ada laporan keuangan pada ${bulanLabel}.`;
   } else if (!cakupanKas.lengkap) {
-    kesimpulanKeuangan = `Laporan keuangan baru tersedia untuk ${cakupanKas.tersedia} dari ${cakupanKas.total} sekolah (${cakupanKas.sekolahKurang.join(", ")} belum masuk), sehingga saldo gabungan penuh belum ditampilkan.`;
+    keuangan = `Laporan keuangan baru tersedia untuk ${cakupanKas.tersedia} dari ${cakupanKas.total} sekolah (${cakupanKas.sekolahKurang.join(", ")} belum masuk), sehingga saldo gabungan penuh belum ditampilkan.`;
   } else if (modeTunggal) {
-    const k = perSekolahDetail[0].kas;
-    kesimpulanKeuangan =
-      k.selisih < 0
-        ? `Pada ${bulanLabel}, ${sekolahAktif.nama} defisit ${formatRupiahTeks(Math.abs(k.selisih))} (pemasukan ${formatRupiahTeks(k.pemasukan)}, pengeluaran ${formatRupiahTeks(k.pengeluaran)}). Saldo kas akhir masih ${formatRupiahTeks(k.saldoAkhir)}.`
-        : `Pada ${bulanLabel}, ${sekolahAktif.nama} ${k.selisih > 0 ? "surplus" : "seimbang"} ${formatRupiahTeks(k.selisih)} dengan saldo kas akhir ${formatRupiahTeks(k.saldoAkhir)}.`;
+    const kasSekolah = perSekolahDetail[0].kas;
+    if (kasSekolah.selisih < 0) {
+      keuangan = `Pada ${bulanLabel}, ${sekolahAktif.nama} defisit ${formatRupiahTeks(Math.abs(kasSekolah.selisih))} (pemasukan ${formatRupiahTeks(kasSekolah.pemasukan)}, pengeluaran ${formatRupiahTeks(kasSekolah.pengeluaran)}). Saldo kas akhir masih ${formatRupiahTeks(kasSekolah.saldoAkhir)}.`;
+    } else {
+      const labelSelisih = kasSekolah.selisih > 0 ? "surplus" : "seimbang";
+      keuangan = `Pada ${bulanLabel}, ${sekolahAktif.nama} ${labelSelisih} ${formatRupiahTeks(kasSekolah.selisih)} dengan saldo kas akhir ${formatRupiahTeks(kasSekolah.saldoAkhir)}.`;
+    }
   } else if (sekolahDefisit.length > 0) {
     const daftarDefisit = sekolahDefisit
       .map((d) => `${d.nama} (${formatRupiahTeks(Math.abs(d.kas.selisih))})`)
       .join(", ");
-    kesimpulanKeuangan = `Pada ${bulanLabel}, gabungan 4 sekolah ${sumSelisih >= 0 ? "surplus" : "defisit"} ${formatRupiahTeks(Math.abs(sumSelisih))} (saldo akhir ${formatRupiahTeks(sumSaldoAkhir)}), namun ${daftarDefisit} mengalami pengeluaran lebih besar dari pemasukan.`;
+    const labelGabungan = agregasiKas.sumSelisih >= 0 ? "surplus" : "defisit";
+    keuangan = `Pada ${bulanLabel}, gabungan ${perSekolahDetail.length} sekolah ${labelGabungan} ${formatRupiahTeks(Math.abs(agregasiKas.sumSelisih))} (saldo akhir ${formatRupiahTeks(agregasiKas.sumSaldoAkhir)}), namun ${daftarDefisit} mengalami pengeluaran lebih besar dari pemasukan.`;
   } else {
-    kesimpulanKeuangan = `Pada ${bulanLabel}, seluruh sekolah tidak mengalami defisit. Total surplus ${formatRupiahTeks(sumSelisih)} dengan saldo kas akhir ${formatRupiahTeks(sumSaldoAkhir)}.`;
+    keuangan = `Pada ${bulanLabel}, seluruh sekolah tidak mengalami defisit. Total surplus ${formatRupiahTeks(agregasiKas.sumSelisih)} dengan saldo kas akhir ${formatRupiahTeks(agregasiKas.sumSaldoAkhir)}.`;
   }
 
-  let kesimpulanSpp = "";
+  // 2. Kesimpulan SPP
+  let spp;
   if (cakupanSpp.kosong) {
-    kesimpulanSpp = `Belum ada data tagihan SPP pada ${bulanLabel}.`;
+    spp = `Belum ada data tagihan SPP pada ${bulanLabel}.`;
   } else if (!cakupanSpp.lengkap) {
-    kesimpulanSpp = `Data SPP baru tersedia untuk ${cakupanSpp.tersedia} dari ${cakupanSpp.total} sekolah (${cakupanSpp.sekolahKurang.join(", ")} belum masuk).`;
-  } else if (sumMenunggak === 0) {
-    kesimpulanSpp = `Pada ${bulanLabel}, tidak ada siswa yang menunggak SPP (tunggakan Rp0 dari ${fmtAngka.format(sumTertagih)} siswa tertagih).`;
+    spp = `Data SPP baru tersedia untuk ${cakupanSpp.tersedia} dari ${cakupanSpp.total} sekolah (${cakupanSpp.sekolahKurang.join(", ")} belum masuk).`;
+  } else if (agregasiSpp.sumMenunggak === 0) {
+    spp = `Pada ${bulanLabel}, tidak ada siswa yang menunggak SPP (tunggakan Rp0 dari ${formatAngkaId.format(agregasiSpp.sumTertagih)} siswa tertagih).`;
   } else if (modeTunggal) {
-    kesimpulanSpp = `Pada ${bulanLabel}, ${fmtAngka.format(sumMenunggak)} siswa (${formatPersenTeks(pMenunggak)}) di ${sekolahAktif.nama} menunggak SPP sebesar ${formatRupiahTeks(sumNominalTunggakan)}.`;
+    spp = `Pada ${bulanLabel}, ${formatAngkaId.format(agregasiSpp.sumMenunggak)} siswa (${formatPersenTeks(agregasiSpp.persenMenunggak)}) di ${sekolahAktif.nama} menunggak SPP sebesar ${formatRupiahTeks(agregasiSpp.sumNominalTunggakan)}.`;
   } else {
     const terbesar = [...perSekolahDetail]
       .filter((d) => d.spp.tersedia)
       .sort((a, b) => b.spp.nominalTunggakan - a.spp.nominalTunggakan)[0];
-    kesimpulanSpp = `Pada ${bulanLabel}, ${fmtAngka.format(sumMenunggak)} siswa (${formatPersenTeks(pMenunggak)}) menunggak SPP senilai ${formatRupiahTeks(sumNominalTunggakan)}; nominal terbesar berada di ${terbesar.nama} (${fmtAngka.format(terbesar.spp.menunggak)} siswa, ${formatRupiahTeks(terbesar.spp.nominalTunggakan)}).`;
+    spp = `Pada ${bulanLabel}, ${formatAngkaId.format(agregasiSpp.sumMenunggak)} siswa (${formatPersenTeks(agregasiSpp.persenMenunggak)}) menunggak SPP senilai ${formatRupiahTeks(agregasiSpp.sumNominalTunggakan)}; nominal terbesar berada di ${terbesar.nama} (${formatAngkaId.format(terbesar.spp.menunggak)} siswa, ${formatRupiahTeks(terbesar.spp.nominalTunggakan)}).`;
   }
 
-  let kesimpulanSiswa = "";
+  // 3. Kesimpulan Siswa
+  const { totalSiswa, tahunanLengkap, pembandingTahunanAda, siswaDelta, siswaDeltaPersen } = agregasiTahunan;
+  let siswa;
+
   if (!tahunanLengkap) {
-    kesimpulanSiswa = `Data jumlah siswa tahun ajaran ${tahunAjaran} belum lengkap.`;
+    siswa = `Data jumlah siswa tahun ajaran ${tahunAjaran} belum lengkap.`;
   } else if (!pembandingTahunanAda) {
-    kesimpulanSiswa = `Jumlah siswa tahun ajaran ${tahunAjaran} tercatat ${fmtAngka.format(totalSiswa)} siswa (belum ada data tahun ajaran pembanding).`;
-  } else if (modeTunggal) {
-    const arah = siswaDelta > 0 ? "bertambah" : siswaDelta < 0 ? "turun" : "tetap";
-    kesimpulanSiswa = `${sekolahAktif.nama} memiliki ${fmtAngka.format(totalSiswa)} siswa pada ${tahunAjaran}, ${arah} ${fmtAngka.format(Math.abs(siswaDelta))} siswa (${siswaDelta >= 0 ? "+" : ""}${formatPersenTeks(siswaDeltaPersen)}) dibanding ${tahunSebelumnya}.`;
+    siswa = `Jumlah siswa tahun ajaran ${tahunAjaran} tercatat ${formatAngkaId.format(totalSiswa)} siswa (belum ada data tahun ajaran pembanding).`;
   } else {
     const arah = siswaDelta > 0 ? "bertambah" : siswaDelta < 0 ? "turun" : "tetap";
-    const naikTerbesar = [...perSekolahDetail]
-      .filter((d) => d.siswaDelta !== null)
-      .sort((a, b) => b.siswaDelta - a.siswaDelta)[0];
-    const turunList = perSekolahDetail.filter((d) => d.siswaDelta !== null && d.siswaDelta < 0);
-    const infoTurun = turunList.length
-      ? `, sedangkan ${turunList.map((d) => `${d.nama} turun ${fmtAngka.format(Math.abs(d.siswaDelta))} siswa`).join(", ")}`
-      : "";
-    kesimpulanSiswa = `Total siswa ${tahunAjaran} mencapai ${fmtAngka.format(totalSiswa)} siswa, ${arah} ${fmtAngka.format(Math.abs(siswaDelta))} siswa (${siswaDelta >= 0 ? "+" : ""}${formatPersenTeks(siswaDeltaPersen)}) dibanding ${tahunSebelumnya}. Perubahan positif terbesar di ${naikTerbesar.nama} (+${fmtAngka.format(naikTerbesar.siswaDelta)} siswa)${infoTurun}.`;
+    const tanda = siswaDelta >= 0 ? "+" : "";
+
+    if (modeTunggal) {
+      siswa = `${sekolahAktif.nama} memiliki ${formatAngkaId.format(totalSiswa)} siswa pada ${tahunAjaran}, ${arah} ${formatAngkaId.format(Math.abs(siswaDelta))} siswa (${tanda}${formatPersenTeks(siswaDeltaPersen)}) dibanding ${tahunSebelumnya}.`;
+    } else {
+      const naikTerbesar = [...perSekolahDetail]
+        .filter((d) => d.siswaDelta !== null)
+        .sort((a, b) => b.siswaDelta - a.siswaDelta)[0];
+      const daftarTurun = perSekolahDetail.filter((d) => d.siswaDelta !== null && d.siswaDelta < 0);
+      const infoTurun = daftarTurun.length
+        ? `, sedangkan ${daftarTurun.map((d) => `${d.nama} turun ${formatAngkaId.format(Math.abs(d.siswaDelta))} siswa`).join(", ")}`
+        : "";
+      siswa = `Total siswa ${tahunAjaran} mencapai ${formatAngkaId.format(totalSiswa)} siswa, ${arah} ${formatAngkaId.format(Math.abs(siswaDelta))} siswa (${tanda}${formatPersenTeks(siswaDeltaPersen)}) dibanding ${tahunSebelumnya}. Perubahan positif terbesar di ${naikTerbesar.nama} (+${formatAngkaId.format(naikTerbesar.siswaDelta)} siswa)${infoTurun}.`;
+    }
   }
 
-  let kesimpulanAkademik = "";
+  // 4. Kesimpulan Akademik
+  let akademik;
   if (cakupanAkademik.kosong) {
-    kesimpulanAkademik = `Belum ada data akademik pada ${bulanLabel}.`;
+    akademik = `Belum ada data akademik pada ${bulanLabel}.`;
   } else if (!cakupanAkademik.lengkap) {
-    kesimpulanAkademik = `Data akademik baru tersedia untuk ${cakupanAkademik.tersedia} dari ${cakupanAkademik.total} sekolah.`;
+    akademik = `Data akademik baru tersedia untuk ${cakupanAkademik.tersedia} dari ${cakupanAkademik.total} sekolah.`;
+  } else if (agregasiAkademik.kehadiranGabungan === null) {
+    akademik = `Data kehadiran belum tercatat pada ${bulanLabel}. Pengumpulan tugas tercatat ${formatPersenTeks(agregasiAkademik.pengumpulanGabungan)} (${formatAngkaId.format(agregasiAkademik.sumMasuk)} dari ${formatAngkaId.format(agregasiAkademik.sumTugas)} tugas wajib).`;
   } else {
-    const rendah = perSekolahDetail.filter(
+    const sekolahRendah = perSekolahDetail.filter(
       (d) => d.akademik.kehadiranPersen !== null && d.akademik.kehadiranPersen < aturan.kehadiranMinPersen,
     );
-    const infoRendah = rendah.length
-      ? ` ${rendah.map((d) => `${d.nama} (${formatPersenTeks(d.akademik.kehadiranPersen)})`).join(", ")} berada di bawah ambang ${aturan.kehadiranMinPersen}% dan perlu ditinjau.`
+    const infoRendah = sekolahRendah.length
+      ? ` ${sekolahRendah.map((d) => `${d.nama} (${formatPersenTeks(d.akademik.kehadiranPersen)})`).join(", ")} berada di bawah ambang ${aturan.kehadiranMinPersen}% dan perlu ditinjau.`
       : ` Seluruh sekolah berada di atas ambang kehadiran ${aturan.kehadiranMinPersen}%.`;
-    kesimpulanAkademik = `Kehadiran ${modeTunggal ? sekolahAktif.nama : "gabungan"} ${bulanLabel} tercatat ${formatPersenTeks(kehadiranGabungan)} (${fmtAngka.format(sumHadir)} dari ${fmtAngka.format(sumKesempatan)} kesempatan hadir).${infoRendah}`;
+
+    const namaCakupan = modeTunggal ? sekolahAktif.nama : "gabungan";
+    akademik = `Kehadiran ${namaCakupan} ${bulanLabel} tercatat ${formatPersenTeks(agregasiAkademik.kehadiranGabungan)} (${formatAngkaId.format(agregasiAkademik.sumHadir)} dari ${formatAngkaId.format(agregasiAkademik.sumKesempatan)} kesempatan hadir).${infoRendah}`;
   }
 
-  // Siswa & guru ringkasan
+  return { keuangan, spp, siswa, akademik };
+}
+
+// =========================================================================
+// Fungsi Publik Utama: Ringkasan Yayasan & Detail Sekolah
+// =========================================================================
+
+/**
+ * Menghitung seluruh ringkasan Dashboard Yayasan sesuai filter (sekolah, tahun ajaran, bulan).
+ * Seluruh data sumber hanya diambil satu kali per pemanggilan agar hemat memori dan cepat.
+ */
+export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) {
+  // 1. Ambil seluruh data mentah satu kali saja untuk menghindari kloning berulang
+  const meta = sumber.ambilMetadata();
+  const semuaSekolah = sumber.ambilSekolah();
+  const dataTahunan = sumber.ambilTahunan();
+  const dataBulanan = sumber.ambilBulanan();
+
+  // 2. Bangun struktur waktu, pilihan filter, dan validasi parameter query
+  const strukturWaktu = ekstrakStrukturWaktu(dataBulanan, dataTahunan);
+  const pilihan = ambilPilihanDariData(meta, semuaSekolah, strukturWaktu, aturan);
+  const { sekolah: filterSekolah, tahunAjaran, bulan, tanpaLaporan } = validasiFilterDariPilihan(
+    pilihan,
+    query,
+  );
+
+  const { bulanPerTahun, semuaTahunRiwayat } = strukturWaktu;
+  const targetSekolah =
+    filterSekolah === "semua" ? semuaSekolah : semuaSekolah.filter((item) => item.id === filterSekolah);
+  const modeTunggal = filterSekolah !== "semua";
+  const sekolahAktif = modeTunggal ? targetSekolah[0] : null;
+
+  // 3. Bangun indeks pencarian cepat O(1) per tahun ajaran dan per bulan
+  const indeksTahunan = bangunIndeksTahunan(dataTahunan);
+  const indeksBulanan = bangunIndeksBulanan(dataBulanan, tahunAjaran);
+
+  const daftarBulanTahunIni = bulanPerTahun[tahunAjaran] || [];
+  const indeksBulanTerpilih = daftarBulanTahunIni.findIndex((item) => item.kode === bulan);
+  const bulanSebelumnyaKode =
+    indeksBulanTerpilih > 0 ? daftarBulanTahunIni[indeksBulanTerpilih - 1].kode : null;
+
+  const bulanLabel = labelBulan(bulan);
+  const tanggalPosisi = labelTanggalPosisi(bulan);
+  const tahunSebelumnya = cariTahunSebelumnya(semuaTahunRiwayat, tahunAjaran);
+
+  // 4. Hitung agregasi tahunan dan rincian per sekolah
+  const petaTahunanIni = indeksTahunan.get(tahunAjaran) || new Map();
+  const petaTahunanLalu = tahunSebelumnya ? indeksTahunan.get(tahunSebelumnya) || new Map() : new Map();
+  const petaBulanIni = indeksBulanan.get(bulan) || new Map();
+  const petaBulanLalu = bulanSebelumnyaKode ? indeksBulanan.get(bulanSebelumnyaKode) || new Map() : new Map();
+
+  const agregasiTahunan = hitungAgregasiTahunan(
+    targetSekolah,
+    petaTahunanIni,
+    petaTahunanLalu,
+    tahunSebelumnya,
+  );
+
+  const perSekolahDetail = hitungDetailPerSekolah({
+    targetSekolah,
+    petaTahunanIni,
+    petaTahunanLalu,
+    petaBulanIni,
+    petaBulanLalu,
+    tanpaLaporan,
+    bulanSebelumnyaKode,
+  });
+
+  // 5. Hitung kelengkapan cakupan data tiap bidang
+  const cakupanKas = buatCakupan(
+    targetSekolah,
+    perSekolahDetail.filter((d) => d.kas.tersedia).map((d) => d.id),
+  );
+  const cakupanSpp = buatCakupan(
+    targetSekolah,
+    perSekolahDetail.filter((d) => d.spp.tersedia).map((d) => d.id),
+  );
+  const cakupanAkademik = buatCakupan(
+    targetSekolah,
+    perSekolahDetail.filter((d) => d.akademik.tersedia).map((d) => d.id),
+  );
+
+  let statusData = "sebagian";
+  if (cakupanKas.kosong && cakupanSpp.kosong && cakupanAkademik.kosong) {
+    statusData = "kosong";
+  } else if (cakupanKas.lengkap && cakupanSpp.lengkap && cakupanAkademik.lengkap) {
+    statusData = "lengkap";
+  }
+
+  const semuaWaktuUpdate = perSekolahDetail
+    .map((d) => d.diperbaruiPada)
+    .filter(Boolean)
+    .sort();
+  const diperbaruiTerakhir = semuaWaktuUpdate.at(-1) || null;
+
+  // 6. Hitung agregasi kas, seri kas bulanan, SPP, dan akademik berbobot
+  const agregasiKas = hitungAgregasiKas({
+    perSekolahDetail,
+    targetSekolah,
+    cakupanKas,
+    bulanSebelumnyaKode,
+    bulanLabel,
+    tahunAjaran,
+  });
+
+  const seriKasBulanan = hitungSeriKasBulanan({
+    tanpaLaporan,
+    daftarBulanTahunIni,
+    indeksBulanTerpilih,
+    indeksBulanan,
+    targetSekolah,
+    bulanTerpilih: bulan,
+  });
+
+  const agregasiSpp = hitungAgregasiSpp(perSekolahDetail, cakupanSpp, meta.simulasi);
+  const agregasiAkademik = hitungAgregasiAkademik({
+    perSekolahDetail,
+    targetSekolah,
+    cakupanAkademik,
+    bulanSebelumnyaKode,
+  });
+
+  // 7. Hitung data grafik tren siswa (maksimal 5 tahun terakhir sampai tahun terpilih) & persebaran siswa
+  const tahunSampaiIni = semuaTahunRiwayat.filter((th) => th <= tahunAjaran).slice(-5);
+  const trenSiswa = tahunSampaiIni.map((th) => {
+    const petaTahun = indeksTahunan.get(th) || new Map();
+    const perSekolah = {};
+    let total = 0;
+    let lengkap = true;
+
+    for (const sekolah of targetSekolah) {
+      const baris = petaTahun.get(sekolah.id);
+      if (baris && isAngkaValid(baris.siswa)) {
+        perSekolah[sekolah.id] = baris.siswa;
+        total += baris.siswa;
+      } else {
+        perSekolah[sekolah.id] = null;
+        lengkap = false;
+      }
+    }
+
+    return {
+      tahunAjaran: th,
+      terpilih: th === tahunAjaran,
+      total: lengkap ? total : null,
+      perSekolah,
+    };
+  });
+
+  const {
+    totalSiswa,
+    totalGuru,
+    totalRombel,
+    totalSiswaLalu,
+    totalGuruLalu,
+    tahunanLengkap,
+    pembandingTahunanAda,
+    siswaDelta,
+    siswaDeltaPersen,
+    guruDelta,
+    guruDeltaPersen,
+  } = agregasiTahunan;
+
+  const persebaranSiswa = modeTunggal
+    ? {
+        mode: "perbandingan-tahunan",
+        sekolahNama: sekolahAktif.nama,
+        tahunIni: tahunAjaran,
+        siswaTahunIni: perSekolahDetail[0]?.siswa ?? null,
+        tahunSebelumnya,
+        siswaTahunSebelumnya: perSekolahDetail[0]?.siswaLalu ?? null,
+        selisih: perSekolahDetail[0]?.siswaDelta ?? null,
+        persen: perSekolahDetail[0]?.siswaDeltaPersen ?? null,
+      }
+    : {
+        mode: "donat",
+        total: tahunanLengkap ? totalSiswa : null,
+        item: perSekolahDetail.map((d) => ({
+          id: d.id,
+          nama: d.nama,
+          jenjang: d.jenjang,
+          siswa: d.siswa,
+          persen: tahunanLengkap ? persenAman(d.siswa, totalSiswa) : null,
+        })),
+      };
+
+  // 8. Susun peringatan, tabel kondisi sekolah, kesimpulan otomatis, dan kartu KPI
+  const aturanAktif = sesuaikanAturanUntukMode(aturan, meta.simulasi);
+  const { peringatan, peringatanPerSekolah } = buatDaftarPeringatan({
+    perSekolahDetail,
+    targetSekolah,
+    bulan,
+    bulanLabel,
+    bulanSebelumnyaKode,
+    aturan: aturanAktif,
+    isSimulasi: meta.simulasi,
+  });
+
+  const tabelSekolah = buatTabelSekolah(perSekolahDetail, peringatanPerSekolah, meta.simulasi);
+
+  const kesimpulanOtomatis = buatKesimpulanOtomatis({
+    modeTunggal,
+    sekolahAktif,
+    perSekolahDetail,
+    bulanLabel,
+    tahunAjaran,
+    tahunSebelumnya,
+    aturan,
+    cakupanKas,
+    cakupanSpp,
+    cakupanAkademik,
+    agregasiTahunan,
+    agregasiKas,
+    agregasiSpp,
+    agregasiAkademik,
+  });
+
   const siswaGuruRingkasan = {
     tahunAjaran,
     tahunSebelumnya: pembandingTahunanAda ? tahunSebelumnya : null,
@@ -1028,7 +1488,6 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
     })),
   };
 
-  // KPI 4 kartu utama
   const kpi = {
     kartuPertama: modeTunggal
       ? {
@@ -1044,7 +1503,7 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
           judul: "Sekolah",
           nilai: targetSekolah.length,
           satuan: "sekolah",
-          konteks: "SD, SMP, SMA, dan SMK",
+          konteks: formatKonteksJenjang(targetSekolah),
           tujuanMenu: "sekolah",
         },
     siswa: {
@@ -1069,10 +1528,10 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
     },
     saldoKas: {
       judul: "Saldo kas akhir",
-      nilai: kasRingkasan.saldoAkhir,
-      selisihBulan: kasRingkasan.selisih,
-      statusBulan: kasRingkasan.status,
-      subtotalTersedia: kasRingkasan.subtotalTersedia,
+      nilai: agregasiKas.ringkasan.saldoAkhir,
+      selisihBulan: agregasiKas.ringkasan.selisih,
+      statusBulan: agregasiKas.ringkasan.status,
+      subtotalTersedia: agregasiKas.ringkasan.subtotalTersedia,
       cakupan: cakupanKas,
       satuan: "rupiah",
       konteks: `Posisi akhir ${bulanLabel}`,
@@ -1082,6 +1541,9 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
 
   return {
     simulasi: meta.simulasi,
+    modeData: meta.modeData || (meta.simulasi ? "dummy" : "asli"),
+    bisaGantiMode: Boolean(meta.bisaGantiMode),
+    sumberDb: meta.sumberDb || (meta.simulasi ? "simulasi-json" : "mariadb"),
     yayasan: meta.yayasan,
     skenario: meta.skenario,
     zonaWaktu: meta.zonaWaktu,
@@ -1101,23 +1563,18 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
       spp: cakupanSpp,
       akademik: cakupanAkademik,
     },
-    aturanPeringatan: aturan,
+    aturanPeringatan: aturanAktif,
     kpi,
     peringatan,
-    kesimpulanOtomatis: {
-      keuangan: kesimpulanKeuangan,
-      spp: kesimpulanSpp,
-      siswa: kesimpulanSiswa,
-      akademik: kesimpulanAkademik,
-    },
+    kesimpulanOtomatis,
     grafik: {
       trenSiswa,
       persebaranSiswa,
       kasBulanan: seriKasBulanan,
     },
-    kas: kasRingkasan,
-    spp: sppRingkasan,
-    akademik: akademikRingkasan,
+    kas: agregasiKas.ringkasan,
+    spp: agregasiSpp.ringkasan,
+    akademik: agregasiAkademik.ringkasan,
     siswaGuru: siswaGuruRingkasan,
     tabelSekolah,
     pilihanRingkas: {
@@ -1127,15 +1584,20 @@ export function hitungRingkasan(sumber, query = {}, aturan = ATURAN_PERINGATAN) 
   };
 }
 
+/**
+ * Menghitung ringkasan khusus satu sekolah lengkap dengan objek profil sekolahnya.
+ */
 export function hitungDetailSekolah(sumber, idSekolah, query = {}, aturan = ATURAN_PERINGATAN) {
-  const daftar = sumber.ambilSekolah();
-  const profil = daftar.find((s) => s.id === idSekolah);
-  if (!profil) {
-    throw galatValidasi(`Sekolah dengan ID "${idSekolah}" tidak ditemukan.`);
+  const daftarSekolah = sumber.ambilSekolah();
+  const profilSekolah = daftarSekolah.find((item) => item.id === idSekolah);
+
+  if (!profilSekolah) {
+    throw buatGalatValidasi(`Sekolah dengan ID "${idSekolah}" tidak ditemukan.`);
   }
+
   const ringkasan = hitungRingkasan(sumber, { ...query, sekolah: idSekolah }, aturan);
   return {
     ...ringkasan,
-    profilSekolah: profil,
+    profilSekolah,
   };
 }

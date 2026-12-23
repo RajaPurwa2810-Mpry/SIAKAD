@@ -265,10 +265,82 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .yayasan .y-header-konteks strong {
   color: var(--y-navy);
+}
+
+.yayasan .y-mode-db-bungkus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.yayasan .y-mode-db-kontrol {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border: 1px solid var(--y-garis);
+  border-radius: 10px;
+  background: var(--y-latar);
+  color: var(--y-redup);
+}
+
+.yayasan .y-mode-db-kontrol button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--y-teks);
+  font-size: 0.84em;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.yayasan .y-mode-db-kontrol button[aria-pressed="true"] {
+  background: var(--y-putih);
+  color: var(--y-biru);
+  box-shadow: 0 1px 2px rgba(24, 49, 83, 0.14);
+}
+
+.yayasan .y-mode-db-kontrol button.y-btn-dummy[aria-pressed="true"] {
+  background: var(--y-kuning-bg);
+  color: var(--y-kuning);
+}
+
+.yayasan .y-mode-db-kontrol button:disabled,
+.yayasan .y-btn-reset-dummy:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.yayasan .y-btn-reset-dummy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--y-garis);
+  background: var(--y-putih);
+  color: var(--y-redup);
+  font-size: 0.82em;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.yayasan .y-btn-reset-dummy:hover {
+  background: var(--y-kuning-bg);
+  color: var(--y-kuning);
+  border-color: #f59e0b;
+}
+
+.yayasan .y-notif-mode {
+  margin-bottom: 14px;
 }
 
 .yayasan .y-btn-ikon {
