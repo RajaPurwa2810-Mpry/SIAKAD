@@ -1,0 +1,1408 @@
+{
+  "versi": 1,
+  "simulasi": true,
+  "yayasan": "Yayasan Nusantara",
+  "skenario": "Seluruh institusi, angka dan tanggal merupakan simulasi. Posisi akhir Desember 2026 adalah periode demo tertutup.",
+  "zonaWaktu": "Asia/Jakarta",
+  "pilihanAwal": {
+    "sekolah": "semua",
+    "tahunAjaran": "2026/2027",
+    "bulan": "2026-12"
+  },
+  "sekolah": [
+    {
+      "id": "smk",
+      "nama": "SMK Nusantara",
+      "jenjang": "SMK",
+      "kepala": "Budi Santoso",
+      "email": "smk@example.org",
+      "alamat": "Jl. Contoh No. 1, Kota Simulasi"
+    },
+    {
+      "id": "sma",
+      "nama": "SMA Nusantara",
+      "jenjang": "SMA",
+      "kepala": "Ayu Maharani",
+      "email": "sma@example.org",
+      "alamat": "Jl. Contoh No. 2, Kota Simulasi"
+    },
+    {
+      "id": "smp",
+      "nama": "SMP Nusantara",
+      "jenjang": "SMP",
+      "kepala": "Arif Wibowo",
+      "email": "smp@example.org",
+      "alamat": "Jl. Contoh No. 3, Kota Simulasi"
+    },
+    {
+      "id": "sd",
+      "nama": "SD Nusantara",
+      "jenjang": "SD",
+      "kepala": "Dewi Lestari",
+      "email": "sd@example.org",
+      "alamat": "Jl. Contoh No. 4, Kota Simulasi"
+    }
+  ],
+  "tahunan": [
+    {
+      "tahunAjaran": "2022/2023",
+      "sekolah": "smk",
+      "siswa": 650,
+      "guru": 47,
+      "rombel": 19
+    },
+    {
+      "tahunAjaran": "2022/2023",
+      "sekolah": "sma",
+      "siswa": 420,
+      "guru": 31,
+      "rombel": 14
+    },
+    {
+      "tahunAjaran": "2022/2023",
+      "sekolah": "smp",
+      "siswa": 380,
+      "guru": 27,
+      "rombel": 13
+    },
+    {
+      "tahunAjaran": "2022/2023",
+      "sekolah": "sd",
+      "siswa": 310,
+      "guru": 24,
+      "rombel": 12
+    },
+    {
+      "tahunAjaran": "2023/2024",
+      "sekolah": "smk",
+      "siswa": 710,
+      "guru": 51,
+      "rombel": 21
+    },
+    {
+      "tahunAjaran": "2023/2024",
+      "sekolah": "sma",
+      "siswa": 460,
+      "guru": 33,
+      "rombel": 15
+    },
+    {
+      "tahunAjaran": "2023/2024",
+      "sekolah": "smp",
+      "siswa": 410,
+      "guru": 30,
+      "rombel": 14
+    },
+    {
+      "tahunAjaran": "2023/2024",
+      "sekolah": "sd",
+      "siswa": 340,
+      "guru": 25,
+      "rombel": 13
+    },
+    {
+      "tahunAjaran": "2024/2025",
+      "sekolah": "smk",
+      "siswa": 780,
+      "guru": 54,
+      "rombel": 23
+    },
+    {
+      "tahunAjaran": "2024/2025",
+      "sekolah": "sma",
+      "siswa": 490,
+      "guru": 36,
+      "rombel": 16
+    },
+    {
+      "tahunAjaran": "2024/2025",
+      "sekolah": "smp",
+      "siswa": 450,
+      "guru": 33,
+      "rombel": 15
+    },
+    {
+      "tahunAjaran": "2024/2025",
+      "sekolah": "sd",
+      "siswa": 360,
+      "guru": 28,
+      "rombel": 13
+    },
+    {
+      "tahunAjaran": "2025/2026",
+      "sekolah": "smk",
+      "siswa": 850,
+      "guru": 59,
+      "rombel": 25
+    },
+    {
+      "tahunAjaran": "2025/2026",
+      "sekolah": "sma",
+      "siswa": 570,
+      "guru": 39,
+      "rombel": 18
+    },
+    {
+      "tahunAjaran": "2025/2026",
+      "sekolah": "smp",
+      "siswa": 510,
+      "guru": 34,
+      "rombel": 16
+    },
+    {
+      "tahunAjaran": "2025/2026",
+      "sekolah": "sd",
+      "siswa": 430,
+      "guru": 30,
+      "rombel": 15
+    },
+    {
+      "tahunAjaran": "2026/2027",
+      "sekolah": "smk",
+      "siswa": 920,
+      "guru": 62,
+      "rombel": 27
+    },
+    {
+      "tahunAjaran": "2026/2027",
+      "sekolah": "sma",
+      "siswa": 610,
+      "guru": 41,
+      "rombel": 20
+    },
+    {
+      "tahunAjaran": "2026/2027",
+      "sekolah": "smp",
+      "siswa": 536,
+      "guru": 35,
+      "rombel": 17
+    },
+    {
+      "tahunAjaran": "2026/2027",
+      "sekolah": "sd",
+      "siswa": 420,
+      "guru": 30,
+      "rombel": 15
+    }
+  ],
+  "bulanan": [
+    {
+      "sekolah": "smk",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-07",
+      "diperbaruiPada": "2025-07-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 110000000,
+        "pemasukan": 66000000,
+        "pengeluaran": 54000000
+      },
+      "spp": {
+        "lunas": 671,
+        "belumJatuhTempo": 86,
+        "menunggak": 93,
+        "tarif": 80000
+      },
+      "akademik": {
+        "hadir": 16150,
+        "kesempatanHadir": 17000,
+        "tugasWajib": 1700,
+        "jawabanMasuk": 1564,
+        "jawabanDinilai": 1329,
+        "totalSkor": 107981
+      }
+    },
+    {
+      "sekolah": "sma",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-07",
+      "diperbaruiPada": "2025-07-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 75000000,
+        "pemasukan": 41000000,
+        "pengeluaran": 34000000
+      },
+      "spp": {
+        "lunas": 467,
+        "belumJatuhTempo": 50,
+        "menunggak": 53,
+        "tarif": 70000
+      },
+      "akademik": {
+        "hadir": 10602,
+        "kesempatanHadir": 11400,
+        "tugasWajib": 1140,
+        "jawabanMasuk": 1072,
+        "jawabanDinilai": 868,
+        "totalSkor": 72001
+      }
+    },
+    {
+      "sekolah": "smp",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-07",
+      "diperbaruiPada": "2025-07-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 65000000,
+        "pemasukan": 31000000,
+        "pengeluaran": 28000000
+      },
+      "spp": {
+        "lunas": 425,
+        "belumJatuhTempo": 44,
+        "menunggak": 41,
+        "tarif": 60000
+      },
+      "akademik": {
+        "hadir": 9180,
+        "kesempatanHadir": 10200,
+        "tugasWajib": 1020,
+        "jawabanMasuk": 908,
+        "jawabanDinilai": 835,
+        "totalSkor": 65589
+      }
+    },
+    {
+      "sekolah": "sd",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-07",
+      "diperbaruiPada": "2025-07-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 50000000,
+        "pemasukan": 26000000,
+        "pengeluaran": 21000000
+      },
+      "spp": {
+        "lunas": 373,
+        "belumJatuhTempo": 30,
+        "menunggak": 27,
+        "tarif": 50000
+      },
+      "akademik": {
+        "hadir": 8170,
+        "kesempatanHadir": 8600,
+        "tugasWajib": 860,
+        "jawabanMasuk": 783,
+        "jawabanDinilai": 705,
+        "totalSkor": 57704
+      }
+    },
+    {
+      "sekolah": "smk",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-08",
+      "diperbaruiPada": "2025-08-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 122000000,
+        "pemasukan": 64000000,
+        "pengeluaran": 57000000
+      },
+      "spp": {
+        "lunas": 670,
+        "belumJatuhTempo": 88,
+        "menunggak": 92,
+        "tarif": 80000
+      },
+      "akademik": {
+        "hadir": 15980,
+        "kesempatanHadir": 17000,
+        "tugasWajib": 1700,
+        "jawabanMasuk": 1581,
+        "jawabanDinilai": 1360,
+        "totalSkor": 111112
+      }
+    },
+    {
+      "sekolah": "sma",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-08",
+      "diperbaruiPada": "2025-08-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 82000000,
+        "pemasukan": 36000000,
+        "pengeluaran": 35000000
+      },
+      "spp": {
+        "lunas": 466,
+        "belumJatuhTempo": 52,
+        "menunggak": 52,
+        "tarif": 70000
+      },
+      "akademik": {
+        "hadir": 10488,
+        "kesempatanHadir": 11400,
+        "tugasWajib": 1140,
+        "jawabanMasuk": 1083,
+        "jawabanDinilai": 888,
+        "totalSkor": 74059
+      }
+    },
+    {
+      "sekolah": "smp",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-08",
+      "diperbaruiPada": "2025-08-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 68000000,
+        "pemasukan": 28000000,
+        "pengeluaran": 29000000
+      },
+      "spp": {
+        "lunas": 424,
+        "belumJatuhTempo": 46,
+        "menunggak": 40,
+        "tarif": 60000
+      },
+      "akademik": {
+        "hadir": 9384,
+        "kesempatanHadir": 10200,
+        "tugasWajib": 1020,
+        "jawabanMasuk": 918,
+        "jawabanDinilai": 854,
+        "totalSkor": 67466
+      }
+    },
+    {
+      "sekolah": "sd",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-08",
+      "diperbaruiPada": "2025-08-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 55000000,
+        "pemasukan": 21000000,
+        "pengeluaran": 21000000
+      },
+      "spp": {
+        "lunas": 372,
+        "belumJatuhTempo": 32,
+        "menunggak": 26,
+        "tarif": 50000
+      },
+      "akademik": {
+        "hadir": 8084,
+        "kesempatanHadir": 8600,
+        "tugasWajib": 860,
+        "jawabanMasuk": 791,
+        "jawabanDinilai": 720,
+        "totalSkor": 59256
+      }
+    },
+    {
+      "sekolah": "smk",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-09",
+      "diperbaruiPada": "2025-09-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 129000000,
+        "pemasukan": 71000000,
+        "pengeluaran": 58000000
+      },
+      "spp": {
+        "lunas": 669,
+        "belumJatuhTempo": 90,
+        "menunggak": 91,
+        "tarif": 80000
+      },
+      "akademik": {
+        "hadir": 15810,
+        "kesempatanHadir": 17000,
+        "tugasWajib": 1700,
+        "jawabanMasuk": 1547,
+        "jawabanDinilai": 1346,
+        "totalSkor": 110574
+      }
+    },
+    {
+      "sekolah": "sma",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-09",
+      "diperbaruiPada": "2025-09-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 83000000,
+        "pemasukan": 44000000,
+        "pengeluaran": 37000000
+      },
+      "spp": {
+        "lunas": 465,
+        "belumJatuhTempo": 54,
+        "menunggak": 51,
+        "tarif": 70000
+      },
+      "akademik": {
+        "hadir": 10716,
+        "kesempatanHadir": 11400,
+        "tugasWajib": 1140,
+        "jawabanMasuk": 1060,
+        "jawabanDinilai": 880,
+        "totalSkor": 73788
+      }
+    },
+    {
+      "sekolah": "smp",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-09",
+      "diperbaruiPada": "2025-09-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 67000000,
+        "pemasukan": 33000000,
+        "pengeluaran": 30000000
+      },
+      "spp": {
+        "lunas": 423,
+        "belumJatuhTempo": 48,
+        "menunggak": 39,
+        "tarif": 60000
+      },
+      "akademik": {
+        "hadir": 9282,
+        "kesempatanHadir": 10200,
+        "tugasWajib": 1020,
+        "jawabanMasuk": 898,
+        "jawabanDinilai": 844,
+        "totalSkor": 67056
+      }
+    },
+    {
+      "sekolah": "sd",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-09",
+      "diperbaruiPada": "2025-09-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 55000000,
+        "pemasukan": 26000000,
+        "pengeluaran": 22000000
+      },
+      "spp": {
+        "lunas": 371,
+        "belumJatuhTempo": 34,
+        "menunggak": 25,
+        "tarif": 50000
+      },
+      "akademik": {
+        "hadir": 7998,
+        "kesempatanHadir": 8600,
+        "tugasWajib": 860,
+        "jawabanMasuk": 774,
+        "jawabanDinilai": 712,
+        "totalSkor": 58918
+      }
+    },
+    {
+      "sekolah": "smk",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-10",
+      "diperbaruiPada": "2025-10-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 142000000,
+        "pemasukan": 66000000,
+        "pengeluaran": 72000000
+      },
+      "spp": {
+        "lunas": 668,
+        "belumJatuhTempo": 92,
+        "menunggak": 90,
+        "tarif": 80000
+      },
+      "akademik": {
+        "hadir": 16150,
+        "kesempatanHadir": 17000,
+        "tugasWajib": 1700,
+        "jawabanMasuk": 1564,
+        "jawabanDinilai": 1376,
+        "totalSkor": 113658
+      }
+    },
+    {
+      "sekolah": "sma",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-10",
+      "diperbaruiPada": "2025-10-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 90000000,
+        "pemasukan": 40000000,
+        "pengeluaran": 42000000
+      },
+      "spp": {
+        "lunas": 464,
+        "belumJatuhTempo": 56,
+        "menunggak": 50,
+        "tarif": 70000
+      },
+      "akademik": {
+        "hadir": 10602,
+        "kesempatanHadir": 11400,
+        "tugasWajib": 1140,
+        "jawabanMasuk": 1072,
+        "jawabanDinilai": 900,
+        "totalSkor": 75870
+      }
+    },
+    {
+      "sekolah": "smp",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-10",
+      "diperbaruiPada": "2025-10-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 70000000,
+        "pemasukan": 31000000,
+        "pengeluaran": 36000000
+      },
+      "spp": {
+        "lunas": 422,
+        "belumJatuhTempo": 50,
+        "menunggak": 38,
+        "tarif": 60000
+      },
+      "akademik": {
+        "hadir": 9180,
+        "kesempatanHadir": 10200,
+        "tugasWajib": 1020,
+        "jawabanMasuk": 908,
+        "jawabanDinilai": 863,
+        "totalSkor": 68954
+      }
+    },
+    {
+      "sekolah": "sd",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-10",
+      "diperbaruiPada": "2025-10-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 59000000,
+        "pemasukan": 22000000,
+        "pengeluaran": 24000000
+      },
+      "spp": {
+        "lunas": 370,
+        "belumJatuhTempo": 36,
+        "menunggak": 24,
+        "tarif": 50000
+      },
+      "akademik": {
+        "hadir": 8170,
+        "kesempatanHadir": 8600,
+        "tugasWajib": 860,
+        "jawabanMasuk": 783,
+        "jawabanDinilai": 728,
+        "totalSkor": 60570
+      }
+    },
+    {
+      "sekolah": "smk",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-11",
+      "diperbaruiPada": "2025-11-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 136000000,
+        "pemasukan": 76000000,
+        "pengeluaran": 64000000
+      },
+      "spp": {
+        "lunas": 667,
+        "belumJatuhTempo": 94,
+        "menunggak": 89,
+        "tarif": 80000
+      },
+      "akademik": {
+        "hadir": 16150,
+        "kesempatanHadir": 17000,
+        "tugasWajib": 1700,
+        "jawabanMasuk": 1581,
+        "jawabanDinilai": 1407,
+        "totalSkor": 116851
+      }
+    },
+    {
+      "sekolah": "sma",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-11",
+      "diperbaruiPada": "2025-11-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 88000000,
+        "pemasukan": 49000000,
+        "pengeluaran": 41000000
+      },
+      "spp": {
+        "lunas": 463,
+        "belumJatuhTempo": 58,
+        "menunggak": 49,
+        "tarif": 70000
+      },
+      "akademik": {
+        "hadir": 10716,
+        "kesempatanHadir": 11400,
+        "tugasWajib": 1140,
+        "jawabanMasuk": 1083,
+        "jawabanDinilai": 921,
+        "totalSkor": 78055
+      }
+    },
+    {
+      "sekolah": "smp",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-11",
+      "diperbaruiPada": "2025-11-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 65000000,
+        "pemasukan": 40000000,
+        "pengeluaran": 35000000
+      },
+      "spp": {
+        "lunas": 421,
+        "belumJatuhTempo": 52,
+        "menunggak": 37,
+        "tarif": 60000
+      },
+      "akademik": {
+        "hadir": 9384,
+        "kesempatanHadir": 10200,
+        "tugasWajib": 1020,
+        "jawabanMasuk": 918,
+        "jawabanDinilai": 881,
+        "totalSkor": 70788
+      }
+    },
+    {
+      "sekolah": "sd",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-11",
+      "diperbaruiPada": "2025-11-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 57000000,
+        "pemasukan": 29000000,
+        "pengeluaran": 22000000
+      },
+      "spp": {
+        "lunas": 369,
+        "belumJatuhTempo": 38,
+        "menunggak": 23,
+        "tarif": 50000
+      },
+      "akademik": {
+        "hadir": 8170,
+        "kesempatanHadir": 8600,
+        "tugasWajib": 860,
+        "jawabanMasuk": 791,
+        "jawabanDinilai": 744,
+        "totalSkor": 62236
+      }
+    },
+    {
+      "sekolah": "smk",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-12",
+      "diperbaruiPada": "2025-12-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 148000000,
+        "pemasukan": 76000000,
+        "pengeluaran": 58000000
+      },
+      "spp": {
+        "lunas": 666,
+        "belumJatuhTempo": 96,
+        "menunggak": 88,
+        "tarif": 80000
+      },
+      "akademik": {
+        "hadir": 16150,
+        "kesempatanHadir": 17000,
+        "tugasWajib": 1700,
+        "jawabanMasuk": 1547,
+        "jawabanDinilai": 1392,
+        "totalSkor": 116232
+      }
+    },
+    {
+      "sekolah": "sma",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-12",
+      "diperbaruiPada": "2025-12-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 96000000,
+        "pemasukan": 41000000,
+        "pengeluaran": 31000000
+      },
+      "spp": {
+        "lunas": 462,
+        "belumJatuhTempo": 60,
+        "menunggak": 48,
+        "tarif": 70000
+      },
+      "akademik": {
+        "hadir": 10716,
+        "kesempatanHadir": 11400,
+        "tugasWajib": 1140,
+        "jawabanMasuk": 1060,
+        "jawabanDinilai": 912,
+        "totalSkor": 77702
+      }
+    },
+    {
+      "sekolah": "smp",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-12",
+      "diperbaruiPada": "2025-12-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 70000000,
+        "pemasukan": 31000000,
+        "pengeluaran": 38000000
+      },
+      "spp": {
+        "lunas": 420,
+        "belumJatuhTempo": 54,
+        "menunggak": 36,
+        "tarif": 60000
+      },
+      "akademik": {
+        "hadir": 9384,
+        "kesempatanHadir": 10200,
+        "tugasWajib": 1020,
+        "jawabanMasuk": 898,
+        "jawabanDinilai": 871,
+        "totalSkor": 70377
+      }
+    },
+    {
+      "sekolah": "sd",
+      "tahunAjaran": "2025/2026",
+      "bulan": "2025-12",
+      "diperbaruiPada": "2025-12-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 64000000,
+        "pemasukan": 31000000,
+        "pengeluaran": 27500000
+      },
+      "spp": {
+        "lunas": 368,
+        "belumJatuhTempo": 40,
+        "menunggak": 22,
+        "tarif": 50000
+      },
+      "akademik": {
+        "hadir": 8170,
+        "kesempatanHadir": 8600,
+        "tugasWajib": 860,
+        "jawabanMasuk": 774,
+        "jawabanDinilai": 735,
+        "totalSkor": 61813
+      }
+    },
+    {
+      "sekolah": "smk",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-07",
+      "diperbaruiPada": "2026-07-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 120000000,
+        "pemasukan": 70000000,
+        "pengeluaran": 56000000
+      },
+      "spp": {
+        "lunas": 743,
+        "belumJatuhTempo": 86,
+        "menunggak": 91,
+        "tarif": 80000
+      },
+      "akademik": {
+        "hadir": 17480,
+        "kesempatanHadir": 18400,
+        "tugasWajib": 1840,
+        "jawabanMasuk": 1711,
+        "jawabanDinilai": 1454,
+        "totalSkor": 119592
+      }
+    },
+    {
+      "sekolah": "sma",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-07",
+      "diperbaruiPada": "2026-07-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 80000000,
+        "pemasukan": 45000000,
+        "pengeluaran": 36000000
+      },
+      "spp": {
+        "lunas": 509,
+        "belumJatuhTempo": 50,
+        "menunggak": 51,
+        "tarif": 70000
+      },
+      "akademik": {
+        "hadir": 11346,
+        "kesempatanHadir": 12200,
+        "tugasWajib": 1220,
+        "jawabanMasuk": 1159,
+        "jawabanDinilai": 939,
+        "totalSkor": 78829
+      }
+    },
+    {
+      "sekolah": "smp",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-07",
+      "diperbaruiPada": "2026-07-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 72000000,
+        "pemasukan": 35000000,
+        "pengeluaran": 30000000
+      },
+      "spp": {
+        "lunas": 453,
+        "belumJatuhTempo": 44,
+        "menunggak": 39,
+        "tarif": 60000
+      },
+      "akademik": {
+        "hadir": 9648,
+        "kesempatanHadir": 10720,
+        "tugasWajib": 1072,
+        "jawabanMasuk": 965,
+        "jawabanDinilai": 888,
+        "totalSkor": 70640
+      }
+    },
+    {
+      "sekolah": "sd",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-07",
+      "diperbaruiPada": "2026-07-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 60000000,
+        "pemasukan": 30000000,
+        "pengeluaran": 23000000
+      },
+      "spp": {
+        "lunas": 365,
+        "belumJatuhTempo": 30,
+        "menunggak": 25,
+        "tarif": 50000
+      },
+      "akademik": {
+        "hadir": 7980,
+        "kesempatanHadir": 8400,
+        "tugasWajib": 840,
+        "jawabanMasuk": 773,
+        "jawabanDinilai": 696,
+        "totalSkor": 57664
+      }
+    },
+    {
+      "sekolah": "smk",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-08",
+      "diperbaruiPada": "2026-08-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 134000000,
+        "pemasukan": 68000000,
+        "pengeluaran": 59000000
+      },
+      "spp": {
+        "lunas": 742,
+        "belumJatuhTempo": 88,
+        "menunggak": 90,
+        "tarif": 80000
+      },
+      "akademik": {
+        "hadir": 17296,
+        "kesempatanHadir": 18400,
+        "tugasWajib": 1840,
+        "jawabanMasuk": 1730,
+        "jawabanDinilai": 1488,
+        "totalSkor": 123058
+      }
+    },
+    {
+      "sekolah": "sma",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-08",
+      "diperbaruiPada": "2026-08-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 89000000,
+        "pemasukan": 40000000,
+        "pengeluaran": 37000000
+      },
+      "spp": {
+        "lunas": 508,
+        "belumJatuhTempo": 52,
+        "menunggak": 50,
+        "tarif": 70000
+      },
+      "akademik": {
+        "hadir": 11224,
+        "kesempatanHadir": 12200,
+        "tugasWajib": 1220,
+        "jawabanMasuk": 1171,
+        "jawabanDinilai": 960,
+        "totalSkor": 81024
+      }
+    },
+    {
+      "sekolah": "smp",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-08",
+      "diperbaruiPada": "2026-08-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 77000000,
+        "pemasukan": 32000000,
+        "pengeluaran": 31000000
+      },
+      "spp": {
+        "lunas": 452,
+        "belumJatuhTempo": 46,
+        "menunggak": 38,
+        "tarif": 60000
+      },
+      "akademik": {
+        "hadir": 9862,
+        "kesempatanHadir": 10720,
+        "tugasWajib": 1072,
+        "jawabanMasuk": 976,
+        "jawabanDinilai": 908,
+        "totalSkor": 72640
+      }
+    },
+    {
+      "sekolah": "sd",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-08",
+      "diperbaruiPada": "2026-08-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 67000000,
+        "pemasukan": 25000000,
+        "pengeluaran": 23000000
+      },
+      "spp": {
+        "lunas": 364,
+        "belumJatuhTempo": 32,
+        "menunggak": 24,
+        "tarif": 50000
+      },
+      "akademik": {
+        "hadir": 7896,
+        "kesempatanHadir": 8400,
+        "tugasWajib": 840,
+        "jawabanMasuk": 781,
+        "jawabanDinilai": 711,
+        "totalSkor": 59226
+      }
+    },
+    {
+      "sekolah": "smk",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-09",
+      "diperbaruiPada": "2026-09-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 143000000,
+        "pemasukan": 75000000,
+        "pengeluaran": 60000000
+      },
+      "spp": {
+        "lunas": 741,
+        "belumJatuhTempo": 90,
+        "menunggak": 89,
+        "tarif": 80000
+      },
+      "akademik": {
+        "hadir": 17112,
+        "kesempatanHadir": 18400,
+        "tugasWajib": 1840,
+        "jawabanMasuk": 1693,
+        "jawabanDinilai": 1473,
+        "totalSkor": 122480
+      }
+    },
+    {
+      "sekolah": "sma",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-09",
+      "diperbaruiPada": "2026-09-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 92000000,
+        "pemasukan": 48000000,
+        "pengeluaran": 39000000
+      },
+      "spp": {
+        "lunas": 507,
+        "belumJatuhTempo": 54,
+        "menunggak": 49,
+        "tarif": 70000
+      },
+      "akademik": {
+        "hadir": 11468,
+        "kesempatanHadir": 12200,
+        "tugasWajib": 1220,
+        "jawabanMasuk": 1147,
+        "jawabanDinilai": 952,
+        "totalSkor": 80777
+      }
+    },
+    {
+      "sekolah": "smp",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-09",
+      "diperbaruiPada": "2026-09-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 78000000,
+        "pemasukan": 37000000,
+        "pengeluaran": 32000000
+      },
+      "spp": {
+        "lunas": 451,
+        "belumJatuhTempo": 48,
+        "menunggak": 37,
+        "tarif": 60000
+      },
+      "akademik": {
+        "hadir": 9755,
+        "kesempatanHadir": 10720,
+        "tugasWajib": 1072,
+        "jawabanMasuk": 954,
+        "jawabanDinilai": 897,
+        "totalSkor": 72164
+      }
+    },
+    {
+      "sekolah": "sd",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-09",
+      "diperbaruiPada": "2026-09-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 69000000,
+        "pemasukan": 30000000,
+        "pengeluaran": 24000000
+      },
+      "spp": {
+        "lunas": 363,
+        "belumJatuhTempo": 34,
+        "menunggak": 23,
+        "tarif": 50000
+      },
+      "akademik": {
+        "hadir": 7812,
+        "kesempatanHadir": 8400,
+        "tugasWajib": 840,
+        "jawabanMasuk": 764,
+        "jawabanDinilai": 703,
+        "totalSkor": 58876
+      }
+    },
+    {
+      "sekolah": "smk",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-10",
+      "diperbaruiPada": "2026-10-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 158000000,
+        "pemasukan": 70000000,
+        "pengeluaran": 74000000
+      },
+      "spp": {
+        "lunas": 740,
+        "belumJatuhTempo": 92,
+        "menunggak": 88,
+        "tarif": 80000
+      },
+      "akademik": {
+        "hadir": 17480,
+        "kesempatanHadir": 18400,
+        "tugasWajib": 1840,
+        "jawabanMasuk": 1711,
+        "jawabanDinilai": 1506,
+        "totalSkor": 125902
+      }
+    },
+    {
+      "sekolah": "sma",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-10",
+      "diperbaruiPada": "2026-10-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 101000000,
+        "pemasukan": 44000000,
+        "pengeluaran": 44000000
+      },
+      "spp": {
+        "lunas": 506,
+        "belumJatuhTempo": 56,
+        "menunggak": 48,
+        "tarif": 70000
+      },
+      "akademik": {
+        "hadir": 11346,
+        "kesempatanHadir": 12200,
+        "tugasWajib": 1220,
+        "jawabanMasuk": 1159,
+        "jawabanDinilai": 974,
+        "totalSkor": 83082
+      }
+    },
+    {
+      "sekolah": "smp",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-10",
+      "diperbaruiPada": "2026-10-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 83000000,
+        "pemasukan": 35000000,
+        "pengeluaran": 38000000
+      },
+      "spp": {
+        "lunas": 450,
+        "belumJatuhTempo": 50,
+        "menunggak": 36,
+        "tarif": 60000
+      },
+      "akademik": {
+        "hadir": 9648,
+        "kesempatanHadir": 10720,
+        "tugasWajib": 1072,
+        "jawabanMasuk": 965,
+        "jawabanDinilai": 917,
+        "totalSkor": 74185
+      }
+    },
+    {
+      "sekolah": "sd",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-10",
+      "diperbaruiPada": "2026-10-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 75000000,
+        "pemasukan": 26000000,
+        "pengeluaran": 26000000
+      },
+      "spp": {
+        "lunas": 362,
+        "belumJatuhTempo": 36,
+        "menunggak": 22,
+        "tarif": 50000
+      },
+      "akademik": {
+        "hadir": 7980,
+        "kesempatanHadir": 8400,
+        "tugasWajib": 840,
+        "jawabanMasuk": 773,
+        "jawabanDinilai": 719,
+        "totalSkor": 60540
+      }
+    },
+    {
+      "sekolah": "smk",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-11",
+      "diperbaruiPada": "2026-11-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 154000000,
+        "pemasukan": 80000000,
+        "pengeluaran": 66000000
+      },
+      "spp": {
+        "lunas": 739,
+        "belumJatuhTempo": 94,
+        "menunggak": 87,
+        "tarif": 80000
+      },
+      "akademik": {
+        "hadir": 17480,
+        "kesempatanHadir": 18400,
+        "tugasWajib": 1840,
+        "jawabanMasuk": 1730,
+        "jawabanDinilai": 1540,
+        "totalSkor": 129437
+      }
+    },
+    {
+      "sekolah": "sma",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-11",
+      "diperbaruiPada": "2026-11-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 101000000,
+        "pemasukan": 53000000,
+        "pengeluaran": 43000000
+      },
+      "spp": {
+        "lunas": 505,
+        "belumJatuhTempo": 58,
+        "menunggak": 47,
+        "tarif": 70000
+      },
+      "akademik": {
+        "hadir": 11468,
+        "kesempatanHadir": 12200,
+        "tugasWajib": 1220,
+        "jawabanMasuk": 1171,
+        "jawabanDinilai": 995,
+        "totalSkor": 85321
+      }
+    },
+    {
+      "sekolah": "smp",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-11",
+      "diperbaruiPada": "2026-11-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 80000000,
+        "pemasukan": 44000000,
+        "pengeluaran": 37000000
+      },
+      "spp": {
+        "lunas": 449,
+        "belumJatuhTempo": 52,
+        "menunggak": 35,
+        "tarif": 60000
+      },
+      "akademik": {
+        "hadir": 9862,
+        "kesempatanHadir": 10720,
+        "tugasWajib": 1072,
+        "jawabanMasuk": 976,
+        "jawabanDinilai": 937,
+        "totalSkor": 76225
+      }
+    },
+    {
+      "sekolah": "sd",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-11",
+      "diperbaruiPada": "2026-11-30T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 75000000,
+        "pemasukan": 33000000,
+        "pengeluaran": 24000000
+      },
+      "spp": {
+        "lunas": 361,
+        "belumJatuhTempo": 38,
+        "menunggak": 21,
+        "tarif": 50000
+      },
+      "akademik": {
+        "hadir": 7980,
+        "kesempatanHadir": 8400,
+        "tugasWajib": 840,
+        "jawabanMasuk": 781,
+        "jawabanDinilai": 734,
+        "totalSkor": 62133
+      }
+    },
+    {
+      "sekolah": "smk",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-12",
+      "diperbaruiPada": "2026-12-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 168000000,
+        "pemasukan": 80000000,
+        "pengeluaran": 60000000
+      },
+      "spp": {
+        "lunas": 738,
+        "belumJatuhTempo": 96,
+        "menunggak": 86,
+        "tarif": 80000
+      },
+      "akademik": {
+        "hadir": 17480,
+        "kesempatanHadir": 18400,
+        "tugasWajib": 1840,
+        "jawabanMasuk": 1693,
+        "jawabanDinilai": 1524,
+        "totalSkor": 128778
+      }
+    },
+    {
+      "sekolah": "sma",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-12",
+      "diperbaruiPada": "2026-12-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 111000000,
+        "pemasukan": 45000000,
+        "pengeluaran": 33000000
+      },
+      "spp": {
+        "lunas": 504,
+        "belumJatuhTempo": 60,
+        "menunggak": 46,
+        "tarif": 70000
+      },
+      "akademik": {
+        "hadir": 10492,
+        "kesempatanHadir": 12200,
+        "tugasWajib": 1220,
+        "jawabanMasuk": 1147,
+        "jawabanDinilai": 986,
+        "totalSkor": 84993
+      }
+    },
+    {
+      "sekolah": "smp",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-12",
+      "diperbaruiPada": "2026-12-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 87000000,
+        "pemasukan": 35000000,
+        "pengeluaran": 40000000
+      },
+      "spp": {
+        "lunas": 448,
+        "belumJatuhTempo": 54,
+        "menunggak": 34,
+        "tarif": 60000
+      },
+      "akademik": {
+        "hadir": 9970,
+        "kesempatanHadir": 10720,
+        "tugasWajib": 1072,
+        "jawabanMasuk": 954,
+        "jawabanDinilai": 925,
+        "totalSkor": 75665
+      }
+    },
+    {
+      "sekolah": "sd",
+      "tahunAjaran": "2026/2027",
+      "bulan": "2026-12",
+      "diperbaruiPada": "2026-12-31T18:00:00+07:00",
+      "kas": {
+        "saldoAwal": 84000000,
+        "pemasukan": 35000000,
+        "pengeluaran": 29500000
+      },
+      "spp": {
+        "lunas": 360,
+        "belumJatuhTempo": 40,
+        "menunggak": 20,
+        "tarif": 50000
+      },
+      "akademik": {
+        "hadir": 8064,
+        "kesempatanHadir": 8400,
+        "tugasWajib": 840,
+        "jawabanMasuk": 764,
+        "jawabanDinilai": 726,
+        "totalSkor": 61783
+      }
+    }
+  ],
+  "skenarioUji": [
+    {
+      "id": "sebagian",
+      "atur": "Pada 2026-12, ganti kas SD menjadi null di salinan memori. Sembunyikan saldo gabungan penuh, beri label cakupan 3 dari 4 jika menampilkan subtotal."
+    },
+    {
+      "id": "kosong",
+      "atur": "Kembalikan hasil kosong tanpa menyatakan nilai nol."
+    },
+    {
+      "id": "gagal",
+      "atur": "Tampilkan galat dan aksi Coba lagi tanpa menjalankan koneksi database."
+    },
+    {
+      "id": "nol",
+      "atur": "Pada salinan data, buat semua tagihan Desember lunas dan kosongkan jawabanMasuk, jawabanDinilai serta totalSkor menjadi 0. Tunggakan Rp0 sah, rata-rata nilai tidak tersedia."
+    }
+  ]
+}

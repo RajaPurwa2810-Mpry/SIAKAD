@@ -29,6 +29,7 @@ import {
 import { Daftar, Tambah, Undang, Gabung } from "./Undangan.jsx";
 import { roles, types, groupOf, members } from "./sekolah.js";
 import { Cover } from "./Sampul.jsx";
+import DashboardYayasan from "./yayasan/DashboardYayasan.jsx";
 const icons = {
   "Kelas saya": BookOpen,
   "Tugas & ujian": ClipboardList,
@@ -294,6 +295,17 @@ export default function App() {
   );
   return (
     <>
+      {role === "Yayasan" ? (
+        <DashboardYayasan
+          mode="integrasi"
+          namaPengguna={name}
+          peran={role}
+          demo={data.demo}
+          onGantiAkun={() => open("profil")}
+          onBukaInfo={() => open("info")}
+        />
+      ) : (
+        <>
       {drawer && <button className="shade" aria-label="Tutup menu" onClick={() => setDrawer(false)} />}
       <aside className={drawer ? "show" : ""}>
         <div className="brand">
@@ -590,6 +602,8 @@ export default function App() {
           <Check />
           {toast}
         </div>
+      )}
+        </>
       )}
       {modal && (
         <Modal title={titles[modal]} close={() => open()}>

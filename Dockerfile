@@ -10,7 +10,7 @@ WORKDIR /opt/siakad
 ENV NODE_ENV=production SIAKAD_CONTAINER=1
 COPY --from=build /opt/siakad/node_modules ./node_modules
 COPY --from=build /opt/siakad/aplikasi.js ./
-COPY package*.json index.html style.css favicon.svg server.js ./
+COPY package*.json index.html style.css yayasan.css favicon.svg server.js ./
 COPY src ./src
 COPY db ./db
 COPY scripts ./scripts

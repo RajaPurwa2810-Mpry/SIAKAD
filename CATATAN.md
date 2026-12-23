@@ -1,3 +1,16 @@
+# SIAKAD 0.3.0 + Modul Dashboard Yayasan (Simulasi) · 23 Desember 2026
+
+- **Kebutuhan & alasan**: Mengembangkan frontend dan backend simulasi khusus peran **Yayasan** (4 sekolah: SMK, SMA, SMP, SD Nusantara) sementara pekerjaan database MariaDB dan login oleh anggota tim lain masih berlangsung, agar tim bisa langsung menguji tampilan, filter, grafik, peringatan, dan laporan tanpa menyentuh database tim.
+- **File baru**: `db/yayasan/data-simulasi.json`, `db/yayasan/sumber-simulasi.js`, `db/yayasan/aturan.js`, `db/yayasan/hitung.js`, `db/yayasan/xlsx.js`, `db/yayasan/handler.js`, `src/yayasan/DashboardYayasan.jsx`, `src/yayasan/HalamanDashboard.jsx`, `src/yayasan/HalamanMenu.jsx`, `src/yayasan/Grafik.jsx`, `src/yayasan/KomponenUmum.jsx`, `src/yayasan/api.js`, `src/yayasan/format.js`, `src/preview-yayasan.jsx`, `scripts/preview-yayasan.js`, `preview-yayasan.html`, `yayasan.css`, `tests/yayasan.test.mjs`, `docs/YAYASAN.md`.
+- **File lama yang disentuh (minimal)**: `index.html` (link `yayasan.css`), `server.js` (daftar aset `/yayasan.css` & route `GET /api/yayasan/*`), `src/page.jsx` (delegasi render khusus `role === "Yayasan"`, 6 peran lain dan modal demo tetap utuh), `package.json` (script `build:yayasan`, `preview:yayasan`, `test:yayasan`, build kedua bundel), `Dockerfile` (salin `yayasan.css`). Hasil build: `aplikasi.js` dan `preview-yayasan.js`.
+- **Dampak ke data & tim**: Tidak ada perubahan skema SQL, migrasi, `db/koneksi.js`, `db/pembacaan.js`, `db/penulisan.js`, `db/layanan.js`, maupun `package-lock.json`. Modul Yayasan memakai penyedia data simulasi terpisah (`db/yayasan/sumber-simulasi.js`) sehingga bagian database cukup membuat penyedia MariaDB dengan kontrak yang sama.
+- **Cara uji & hasil teramati**:
+  - `npm.cmd run build` → `aplikasi.js` (473.5kb) dan `preview-yayasan.js` (290.2kb) berhasil dibangun tanpa galat.
+  - `npm.cmd test` → 19/19 uji otomatis lulus (11 uji SIAKAD lama + 8 uji unit/edge-case/HTTP/XLSX Yayasan, tanpa menyentuh MariaDB).
+  - Verifikasi browser langsung di `http://127.0.0.1:3100` (1366×768, 1440×900, 820×1024, 390×844, skala `A`/`A+`/`A++`): 0 console error, 0 failed network request, alur klik peringatan defisit SMP → Keuangan SMP → Kembali ke Dashboard berfungsi, seluruh 6 menu & unduhan Excel `.xlsx` valid terverifikasi.
+- **Bagian belum diuji**: Server utama `npm start` terhadap MariaDB/XAMPP nyata, `npm run test:db`, cetak fisik kertas A4/PDF lewat dialog print OS, membuka berkas `.xlsx` langsung di Microsoft Excel desktop, dan uji akses setelah login sesi nyata dipasang.
+- **Sisa pekerjaan**: Integrasi penyedia data MariaDB (`sumber-mariadb.js`), otorisasi sesi server khusus peran Yayasan, persetujuan ambang peringatan final oleh pengurus, serta keputusan dukungan multi-sekolah & cicilan SPP pada skema database.
+
 # SIAKAD 0.3.0 · 22 Desember 2026
 
 - Permintaan tim PKL untuk mengganti penyimpanan demo SQLite dengan MariaDB. Versi server lokal memakai driver mariadb 3.5.6. Jalur browser langsung dinonaktifkan agar perubahan tidak terpencar.

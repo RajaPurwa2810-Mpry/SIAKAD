@@ -5,6 +5,8 @@ import { poolDB, pesan } from "./db/koneksi.js";
 import { migrasi } from "./db/migrasi.js";
 import { bootstrap } from "./db/transfer.js";
 import { handle } from "./db/layanan.js";
+import { buatHandlerYayasan } from "./db/yayasan/handler.js";
+const tanganiYayasan = buatHandlerYayasan();
 const root = new URL("./", import.meta.url);
 const port = Number(process.env.PORT || 3000);
 const host = process.env.SIAKAD_CONTAINER === "1" ? "0.0.0.0" : "127.0.0.1";
@@ -23,6 +25,7 @@ try {
 const files = new Map([
   ["/index.html", "text/html"],
   ["/style.css", "text/css"],
+  ["/yayasan.css", "text/css"],
   ["/aplikasi.js", "text/javascript"],
   ["/favicon.svg", "image/svg+xml"],
 ]);
@@ -41,6 +44,10 @@ const server = createServer(async (req, res) => {
     } catch {
       return respond(503, { error: "MariaDB tidak terjangkau." });
     }
+  }
+  if (path.startsWith("/api/yayasan/")) {
+    await tanganiYayasan(req, res);
+    return;
   }
   if (req.method === "POST" && path === "/api/sekolah") {
     if (req.headers.origin && req.headers.origin !== "http://" + req.headers.host)

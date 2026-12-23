@@ -4,9 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/main.jsx --bundle --jsx=automatic --minify --outfile=aplikasi.js",
+    "build": "esbuild src/main.jsx --bundle --jsx=automatic --minify --outfile=aplikasi.js && npm run build:yayasan",
+    "build:yayasan": "esbuild src/preview-yayasan.jsx --bundle --jsx=automatic --minify --outfile=preview-yayasan.js",
+    "preview:yayasan": "node scripts/preview-yayasan.js",
     "dev": "npm run build && node server.js",
     "test": "node --test tests/*.test.mjs",
+    "test:yayasan": "node --test tests/yayasan.test.mjs",
     "start": "node server.js",
     "setup": "node scripts/setup.js",
     "db:check": "node scripts/check.js",
