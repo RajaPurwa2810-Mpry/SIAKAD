@@ -1,86 +1,124 @@
 // Generator file Excel (.xlsx / Office Open XML) murni tanpa dependensi eksternal.
-// Angka diekspor sebagai sel numerik asli (<v>...</v>) dengan format angka/Rupiah/persen.
+// Angka diekspor sebagai sel numerik asli (<v>...</v>) dengan format angka, Rupiah, dan persen.
 
 import { deflateRawSync } from "node:zlib";
 import { isAngkaValid } from "./hitung.js";
 
-// Tabel CRC-32 standar IEEE 802.3 untuk arsip ZIP.
-const crcTable = new Uint32Array(256);
+// =========================================================================
+// Utilitas Pembentuk Arsip ZIP (Standar OOXML)
+// =========================================================================
+
+// Tabel CRC-32 standar IEEE 802.3 untuk validasi integritas entri ZIP
+const TABEL_CRC32 = new Uint32Array(256);
 for (let i = 0; i < 256; i++) {
-  let c = i;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  crcTable[i] = c >>> 0;
+  let nilai = i;
+  for (let bit = 0; bit < 8; bit++) {
+    nilai = nilai & 1 ? 0xedb88320 ^ (nilai >>> 1) : nilai >>> 1;
+  }
+  TABEL_CRC32[i] = nilai >>> 0;
 }
 
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
+function hitungCrc32(buffer) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buffer.length; i++) {
+    crc = TABEL_CRC32[(crc ^ buffer[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
 }
 
-function buatZip(entries) {
-  const localParts = [];
-  const centralParts = [];
+/**
+ * Mengemas daftar berkas XML menjadi satu Buffer arsip ZIP yang sah untuk Excel (.xlsx).
+ */
+function buatZip(daftarEntri) {
+  const bagianLokal = [];
+  const bagianDirektoriPusat = [];
   let offset = 0;
-  for (const { name, content } of entries) {
-    const nameBuf = Buffer.from(name, "utf8");
-    const rawBuf = Buffer.isBuffer(content) ? content : Buffer.from(content, "utf8");
-    const compBuf = deflateRawSync(rawBuf);
-    const crc = crc32(rawBuf);
 
-    const localHeader = Buffer.alloc(30);
-    localHeader.writeUInt32LE(0x04034b50, 0); // Local file header signature
-    localHeader.writeUInt16LE(20, 4); // Version needed (2.0)
-    localHeader.writeUInt16LE(0x0800, 6); // UTF-8 filename flag
-    localHeader.writeUInt16LE(8, 8); // Compression: deflate
-    localHeader.writeUInt16LE(0, 10); // Mod time
-    localHeader.writeUInt16LE(0x5521, 12); // Mod date
-    localHeader.writeUInt32LE(crc, 14);
-    localHeader.writeUInt32LE(compBuf.length, 18);
-    localHeader.writeUInt32LE(rawBuf.length, 22);
-    localHeader.writeUInt16LE(nameBuf.length, 26);
-    localHeader.writeUInt16LE(0, 28);
-    localParts.push(localHeader, nameBuf, compBuf);
+  for (const { name, content } of daftarEntri) {
+    const namaBuf = Buffer.from(name, "utf8");
+    const mentahBuf = Buffer.isBuffer(content) ? content : Buffer.from(content, "utf8");
+    const terkompresiBuf = deflateRawSync(mentahBuf);
+    const crc = hitungCrc32(mentahBuf);
 
-    const centralHeader = Buffer.alloc(46);
-    centralHeader.writeUInt32LE(0x02014b50, 0); // Central directory signature
-    centralHeader.writeUInt16LE(20, 4); // Version made by
-    centralHeader.writeUInt16LE(20, 6); // Version needed
-    centralHeader.writeUInt16LE(0x0800, 8); // UTF-8 flag
-    centralHeader.writeUInt16LE(8, 10); // Deflate
-    centralHeader.writeUInt16LE(0, 12);
-    centralHeader.writeUInt16LE(0x5521, 14);
-    centralHeader.writeUInt32LE(crc, 16);
-    centralHeader.writeUInt32LE(compBuf.length, 20);
-    centralHeader.writeUInt32LE(rawBuf.length, 24);
-    centralHeader.writeUInt16LE(nameBuf.length, 28);
-    centralHeader.writeUInt16LE(0, 30);
-    centralHeader.writeUInt16LE(0, 32);
-    centralHeader.writeUInt16LE(0, 34);
-    centralHeader.writeUInt16LE(0, 36);
-    centralHeader.writeUInt32LE(0, 38);
-    centralHeader.writeUInt32LE(offset, 42);
-    centralParts.push(centralHeader, nameBuf);
+    // Header lokal setiap berkas (30 byte)
+    const headerLokal = Buffer.alloc(30);
+    headerLokal.writeUInt32LE(0x04034b50, 0); // Tanda tangan Local File Header
+    headerLokal.writeUInt16LE(20, 4); // Versi ZIP 2.0
+    headerLokal.writeUInt16LE(0x0800, 6); // Flag nama berkas UTF-8
+    headerLokal.writeUInt16LE(8, 8); // Metode kompresi: deflate
+    headerLokal.writeUInt16LE(0, 10); // Waktu modifikasi
+    headerLokal.writeUInt16LE(0x5521, 12); // Tanggal modifikasi
+    headerLokal.writeUInt32LE(crc, 14);
+    headerLokal.writeUInt32LE(terkompresiBuf.length, 18);
+    headerLokal.writeUInt32LE(mentahBuf.length, 22);
+    headerLokal.writeUInt16LE(namaBuf.length, 26);
+    headerLokal.writeUInt16LE(0, 28);
+    bagianLokal.push(headerLokal, namaBuf, terkompresiBuf);
 
-    offset += localHeader.length + nameBuf.length + compBuf.length;
+    // Header direktori pusat setiap berkas (46 byte)
+    const headerPusat = Buffer.alloc(46);
+    headerPusat.writeUInt32LE(0x02014b50, 0); // Tanda tangan Central Directory
+    headerPusat.writeUInt16LE(20, 4); // Version made by
+    headerPusat.writeUInt16LE(20, 6); // Version needed
+    headerPusat.writeUInt16LE(0x0800, 8); // Flag UTF-8
+    headerPusat.writeUInt16LE(8, 10); // Metode kompresi: deflate
+    headerPusat.writeUInt16LE(0, 12);
+    headerPusat.writeUInt16LE(0x5521, 14);
+    headerPusat.writeUInt32LE(crc, 16);
+    headerPusat.writeUInt32LE(terkompresiBuf.length, 20);
+    headerPusat.writeUInt32LE(mentahBuf.length, 24);
+    headerPusat.writeUInt16LE(namaBuf.length, 28);
+    headerPusat.writeUInt16LE(0, 30);
+    headerPusat.writeUInt16LE(0, 32);
+    headerPusat.writeUInt16LE(0, 34);
+    headerPusat.writeUInt16LE(0, 36);
+    headerPusat.writeUInt32LE(0, 38);
+    headerPusat.writeUInt32LE(offset, 42);
+    bagianDirektoriPusat.push(headerPusat, namaBuf);
+
+    offset += headerLokal.length + namaBuf.length + terkompresiBuf.length;
   }
 
-  const centralBuf = Buffer.concat(centralParts);
-  const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0); // End of central directory signature
-  eocd.writeUInt16LE(0, 4);
-  eocd.writeUInt16LE(0, 6);
-  eocd.writeUInt16LE(entries.length, 8);
-  eocd.writeUInt16LE(entries.length, 10);
-  eocd.writeUInt32LE(centralBuf.length, 12);
-  eocd.writeUInt32LE(offset, 16);
-  eocd.writeUInt16LE(0, 20);
+  const direktoriPusatBuf = Buffer.concat(bagianDirektoriPusat);
 
-  return Buffer.concat([...localParts, centralBuf, eocd]);
+  // Penutup direktori pusat / End of Central Directory (22 byte)
+  const penutupZip = Buffer.alloc(22);
+  penutupZip.writeUInt32LE(0x06054b50, 0);
+  penutupZip.writeUInt16LE(0, 4);
+  penutupZip.writeUInt16LE(0, 6);
+  penutupZip.writeUInt16LE(daftarEntri.length, 8);
+  penutupZip.writeUInt16LE(daftarEntri.length, 10);
+  penutupZip.writeUInt32LE(direktoriPusatBuf.length, 12);
+  penutupZip.writeUInt32LE(offset, 16);
+  penutupZip.writeUInt16LE(0, 20);
+
+  return Buffer.concat([...bagianLokal, direktoriPusatBuf, penutupZip]);
 }
 
-function escXml(str) {
-  return String(str ?? "")
+// =========================================================================
+// Utilitas XML dan Pembentuk Sel Excel
+// =========================================================================
+
+// Indeks gaya sel sesuai urutan <cellXfs> di STYLES_XML agar mudah dibaca
+const GAYA = Object.freeze({
+  INFO: 0,
+  JUDUL: 1,
+  HEADER: 2,
+  TEKS: 3,
+  INT: 4,
+  DESIMAL: 5,
+  RUPIAH: 6,
+  PERSEN: 7,
+  TOTAL_TEKS: 8,
+  TOTAL_RUPIAH: 9,
+  TOTAL_INT: 10,
+  TOTAL_PERSEN: 11,
+  TOTAL_DESIMAL: 12,
+  BANNER: 13,
+});
+
+function escapeXml(teks) {
+  return String(teks ?? "")
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -89,14 +127,19 @@ function escXml(str) {
     .replace(/'/g, "&apos;");
 }
 
-function namaKolom(indeks0) {
-  let n = indeks0 + 1;
+/**
+ * Mengubah indeks kolom berbasis 0 menjadi huruf kolom Excel (0 -> A, 26 -> AA).
+ */
+function namaKolomExcel(indeks0) {
+  let nomor = indeks0 + 1;
   let hasil = "";
-  while (n > 0) {
-    const rem = (n - 1) % 26;
-    hasil = String.fromCharCode(65 + rem) + hasil;
-    n = Math.floor((n - 1) / 26);
+
+  while (nomor > 0) {
+    const sisa = (nomor - 1) % 26;
+    hasil = String.fromCharCode(65 + sisa) + hasil;
+    nomor = Math.floor((nomor - 1) / 26);
   }
+
   return hasil;
 }
 
@@ -107,52 +150,79 @@ function bersihkanNamaSheet(nama) {
     .slice(0, 31);
 }
 
-// Helper sel: { v, tipe?: 'teks'|'int'|'desimal'|'rupiah'|'persen', gaya?: number }
-const selTeks = (v, gaya = 3) => ({ v: String(v ?? ""), tipe: "teks", gaya });
-const selJudul = (v) => ({ v: String(v ?? ""), tipe: "teks", gaya: 1 });
-const selInfo = (v) => ({ v: String(v ?? ""), tipe: "teks", gaya: 0 });
-const selBanner = (v) => ({ v: String(v ?? ""), tipe: "teks", gaya: 13 });
-const selHeader = (v) => ({ v: String(v ?? ""), tipe: "teks", gaya: 2 });
-const selTotalLabel = (v) => ({ v: String(v ?? ""), tipe: "teks", gaya: 8 });
-const selInt = (v, total = false) =>
-  isAngkaValid(v) ? { v, tipe: "angka", gaya: total ? 10 : 4 } : selTeks("Belum ada data", total ? 8 : 3);
-const selDesimal = (v, total = false) =>
-  isAngkaValid(v) ? { v, tipe: "angka", gaya: total ? 12 : 5 } : selTeks("Belum ada data", total ? 8 : 3);
-const selRupiah = (v, total = false) =>
-  isAngkaValid(v) ? { v, tipe: "angka", gaya: total ? 9 : 6 } : selTeks("Belum ada data", total ? 8 : 3);
-const selPersen = (persen0Sampai100, total = false) =>
-  isAngkaValid(persen0Sampai100)
-    ? { v: persen0Sampai100 / 100, tipe: "angka", gaya: total ? 11 : 7 }
-    : selTeks("Belum ada data", total ? 8 : 3);
+// Helper pembuat objek sel agar kode tabel lebih ringkas dan konsisten
+const selTeks = (v, gaya = GAYA.TEKS) => ({ v: String(v ?? ""), tipe: "teks", gaya });
+const selJudul = (v) => ({ v: String(v ?? ""), tipe: "teks", gaya: GAYA.JUDUL });
+const selInfo = (v) => ({ v: String(v ?? ""), tipe: "teks", gaya: GAYA.INFO });
+const selBanner = (v) => ({ v: String(v ?? ""), tipe: "teks", gaya: GAYA.BANNER });
+const selHeader = (v) => ({ v: String(v ?? ""), tipe: "teks", gaya: GAYA.HEADER });
+const selTotalLabel = (v) => ({ v: String(v ?? ""), tipe: "teks", gaya: GAYA.TOTAL_TEKS });
 
-function bangunXmlSheet(barisList, lebarKolom = []) {
-  const colsXml = lebarKolom.length
+function selInt(nilai, isTotal = false) {
+  if (!isAngkaValid(nilai)) {
+    return selTeks("Belum ada data", isTotal ? GAYA.TOTAL_TEKS : GAYA.TEKS);
+  }
+  return { v: nilai, tipe: "angka", gaya: isTotal ? GAYA.TOTAL_INT : GAYA.INT };
+}
+
+function selDesimal(nilai, isTotal = false) {
+  if (!isAngkaValid(nilai)) {
+    return selTeks("Belum ada data", isTotal ? GAYA.TOTAL_TEKS : GAYA.TEKS);
+  }
+  return { v: nilai, tipe: "angka", gaya: isTotal ? GAYA.TOTAL_DESIMAL : GAYA.DESIMAL };
+}
+
+function selRupiah(nilai, isTotal = false) {
+  if (!isAngkaValid(nilai)) {
+    return selTeks("Belum ada data", isTotal ? GAYA.TOTAL_TEKS : GAYA.TEKS);
+  }
+  return { v: nilai, tipe: "angka", gaya: isTotal ? GAYA.TOTAL_RUPIAH : GAYA.RUPIAH };
+}
+
+function selPersen(persen0Sampai100, isTotal = false) {
+  if (!isAngkaValid(persen0Sampai100)) {
+    return selTeks("Belum ada data", isTotal ? GAYA.TOTAL_TEKS : GAYA.TEKS);
+  }
+  return {
+    v: persen0Sampai100 / 100,
+    tipe: "angka",
+    gaya: isTotal ? GAYA.TOTAL_PERSEN : GAYA.PERSEN,
+  };
+}
+
+function bangunXmlSheet(daftarBaris, lebarKolom = []) {
+  const xmlKolom = lebarKolom.length
     ? `<cols>${lebarKolom
-        .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`)
+        .map((lebar, indeks) => `<col min="${indeks + 1}" max="${indeks + 1}" width="${lebar}" customWidth="1"/>`)
         .join("")}</cols>`
     : "";
-  const rowsXml = barisList
-    .map((baris, idxBaris) => {
-      const r = idxBaris + 1;
-      if (!baris || !baris.length) return `<row r="${r}"/>`;
-      const cellsXml = baris
-        .map((sel, idxKol) => {
+
+  const xmlBaris = daftarBaris
+    .map((baris, indeksBaris) => {
+      const nomorBaris = indeksBaris + 1;
+      if (!baris || baris.length === 0) return `<row r="${nomorBaris}"/>`;
+
+      const xmlSel = baris
+        .map((sel, indeksKolom) => {
           if (sel === null || sel === undefined) return "";
-          const ref = `${namaKolom(idxKol)}${r}`;
-          const s = sel.gaya ?? 0;
+          const referensi = `${namaKolomExcel(indeksKolom)}${nomorBaris}`;
+          const gaya = sel.gaya ?? GAYA.INFO;
+
           if (sel.tipe === "angka" && isAngkaValid(sel.v)) {
-            return `<c r="${ref}" s="${s}"><v>${sel.v}</v></c>`;
+            return `<c r="${referensi}" s="${gaya}"><v>${sel.v}</v></c>`;
           }
-          return `<c r="${ref}" t="inlineStr" s="${s}"><is><t>${escXml(sel.v)}</t></is></c>`;
+          return `<c r="${referensi}" t="inlineStr" s="${gaya}"><is><t>${escapeXml(sel.v)}</t></is></c>`;
         })
         .join("");
-      return `<row r="${r}">${cellsXml}</row>`;
+
+      return `<row r="${nomorBaris}">${xmlSel}</row>`;
     })
     .join("");
+
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-${colsXml}
-<sheetData>${rowsXml}</sheetData>
+${xmlKolom}
+<sheetData>${xmlBaris}</sheetData>
 </worksheet>`;
 }
 
@@ -207,11 +277,11 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   </cellXfs>
 </styleSheet>`;
 
-function bangunWorkbook(sheets) {
-  const daftar = sheets.map((sh, i) => ({
-    id: i + 1,
-    nama: bersihkanNamaSheet(sh.nama),
-    xml: bangunXmlSheet(sh.baris, sh.lebar),
+function bangunWorkbook(daftarSheet) {
+  const sheetSiap = daftarSheet.map((sheet, indeks) => ({
+    id: indeks + 1,
+    nama: bersihkanNamaSheet(sheet.nama),
+    xml: bangunXmlSheet(sheet.baris, sheet.lebar),
   }));
 
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -220,7 +290,7 @@ function bangunWorkbook(sheets) {
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-  ${daftar
+  ${sheetSiap
     .map(
       (s) =>
         `<Override PartName="/xl/worksheets/sheet${s.id}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
@@ -236,56 +306,65 @@ function bangunWorkbook(sheets) {
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
-    ${daftar.map((s) => `<sheet name="${escXml(s.nama)}" sheetId="${s.id}" r:id="rId${s.id}"/>`).join("\n    ")}
+    ${sheetSiap.map((s) => `<sheet name="${escapeXml(s.nama)}" sheetId="${s.id}" r:id="rId${s.id}"/>`).join("\n    ")}
   </sheets>
 </workbook>`;
 
-  const wbRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+  const workbookRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  ${daftar
+  ${sheetSiap
     .map(
       (s) =>
         `<Relationship Id="rId${s.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${s.id}.xml"/>`,
     )
     .join("\n  ")}
-  <Relationship Id="rId${daftar.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId${sheetSiap.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`;
 
-  const entries = [
+  const daftarEntri = [
     { name: "[Content_Types].xml", content: contentTypes },
     { name: "_rels/.rels", content: rootRels },
     { name: "xl/workbook.xml", content: workbookXml },
-    { name: "xl/_rels/workbook.xml.rels", content: wbRels },
+    { name: "xl/_rels/workbook.xml.rels", content: workbookRels },
     { name: "xl/styles.xml", content: STYLES_XML },
-    ...daftar.map((s) => ({ name: `xl/worksheets/sheet${s.id}.xml`, content: s.xml })),
+    ...sheetSiap.map((s) => ({ name: `xl/worksheets/sheet${s.id}.xml`, content: s.xml })),
   ];
-  return buatZip(entries);
+
+  return buatZip(daftarEntri);
 }
 
-function headerUmum(data, judulLaporan) {
-  const statusCakupan =
-    data.statusData === "lengkap"
-      ? "Lengkap"
-      : data.statusData === "sebagian"
-        ? `Sebagian (Kas: ${data.cakupan.kas.label}; SPP: ${data.cakupan.spp.label}; Akademik: ${data.cakupan.akademik.label})`
-        : "Belum ada data bulanan";
-  const kurangList = [
-    ...data.cakupan.kas.sekolahKurang.map((n) => `Keuangan ${n}`),
-    ...data.cakupan.spp.sekolahKurang.map((n) => `SPP ${n}`),
-    ...data.cakupan.akademik.sekolahKurang.map((n) => `Akademik ${n}`),
+// =========================================================================
+// Penyusunan Isi Masing-Masing Lembar Kerja (Sheet)
+// =========================================================================
+
+function buatHeaderUmum(data, judulLaporan) {
+  let statusCakupan = "Belum ada data bulanan";
+  if (data.statusData === "lengkap") {
+    statusCakupan = "Lengkap";
+  } else if (data.statusData === "sebagian") {
+    statusCakupan = `Sebagian (Kas: ${data.cakupan.kas.label}; SPP: ${data.cakupan.spp.label}; Akademik: ${data.cakupan.akademik.label})`;
+  }
+
+  const daftarKurang = [
+    ...data.cakupan.kas.sekolahKurang.map((nama) => `Keuangan ${nama}`),
+    ...data.cakupan.spp.sekolahKurang.map((nama) => `SPP ${nama}`),
+    ...data.cakupan.akademik.sekolahKurang.map((nama) => `Akademik ${nama}`),
   ];
+
   return [
     [selJudul(`${data.yayasan} — ${judulLaporan}`)],
     [selBanner(data.simulasi ? "STATUS: DATA SIMULASI (bukan data sekolah asli)" : "STATUS: DATA SEKOLAH")],
     [selInfo("Cakupan"), selInfo(data.filter.namaCakupan)],
     [
       selInfo("Periode laporan"),
-      selInfo(`${data.filter.labelBulan} (Tahun ajaran ${data.filter.tahunAjaran}, posisi ${data.filter.tanggalPosisi})`),
+      selInfo(
+        `${data.filter.labelBulan} (Tahun ajaran ${data.filter.tahunAjaran}, posisi ${data.filter.tanggalPosisi})`,
+      ),
     ],
     [selInfo("Kelengkapan data"), selInfo(statusCakupan)],
     [
       selInfo("Data yang kurang"),
-      selInfo(kurangList.length ? kurangList.join("; ") : "Tidak ada kekurangan data pada periode ini"),
+      selInfo(daftarKurang.length ? daftarKurang.join("; ") : "Tidak ada kekurangan data pada periode ini"),
     ],
     [selInfo("Diperbarui terakhir (WIB)"), selInfo(data.diperbaruiTerakhir || "Belum tersedia")],
     [selInfo("Satuan"), selInfo("Nominal dalam Rupiah (Rp), jumlah dalam orang/unit, rasio dalam persen/angka")],
@@ -293,9 +372,9 @@ function headerUmum(data, judulLaporan) {
   ];
 }
 
-function sheetKondisiSekolah(data) {
+function buatSheetKondisiSekolah(data) {
   const baris = [
-    ...headerUmum(data, "Laporan Ringkasan Yayasan"),
+    ...buatHeaderUmum(data, "Laporan Ringkasan Yayasan"),
     [selInfo("Kesimpulan Keuangan"), selInfo(data.kesimpulanOtomatis.keuangan)],
     [selInfo("Kesimpulan SPP"), selInfo(data.kesimpulanOtomatis.spp)],
     [selInfo("Kesimpulan Siswa"), selInfo(data.kesimpulanOtomatis.siswa)],
@@ -316,39 +395,44 @@ function sheetKondisiSekolah(data) {
       selHeader("Alasan"),
     ],
   ];
-  for (const s of data.tabelSekolah) {
+
+  for (const sekolah of data.tabelSekolah) {
     baris.push([
-      selTeks(s.nama),
-      selTeks(s.jenjang),
-      selInt(s.siswa),
-      selInt(s.guru),
-      selInt(s.rombel),
-      selPersen(s.kehadiranPersen),
-      selRupiah(s.selisihKas),
-      selRupiah(s.saldoAkhir),
-      selInt(s.menunggakSiswa),
-      selRupiah(s.menunggakRupiah),
-      selTeks(s.labelStatus),
-      selTeks(s.alasanStatus),
+      selTeks(sekolah.nama),
+      selTeks(sekolah.jenjang),
+      selInt(sekolah.siswa),
+      selInt(sekolah.guru),
+      selInt(sekolah.rombel),
+      selPersen(sekolah.kehadiranPersen),
+      selRupiah(sekolah.selisihKas),
+      selRupiah(sekolah.saldoAkhir),
+      selInt(sekolah.menunggakSiswa),
+      selRupiah(sekolah.menunggakRupiah),
+      selTeks(sekolah.labelStatus),
+      selTeks(sekolah.alasanStatus),
     ]);
   }
-  const kasTot = data.kas.cakupan.lengkap ? data.kas : data.kas.subtotalTersedia;
-  const sppTot = data.spp.cakupan.lengkap ? data.spp : data.spp.subtotalTersedia;
-  const akTot = data.akademik.cakupan.lengkap ? data.akademik : data.akademik.subtotalTersedia;
+
+  const kasAktif = data.kas.cakupan.lengkap ? data.kas : data.kas.subtotalTersedia;
+  const sppAktif = data.spp.cakupan.lengkap ? data.spp : data.spp.subtotalTersedia;
+  const akAktif = data.akademik.cakupan.lengkap ? data.akademik : data.akademik.subtotalTersedia;
+  const lengkap = data.statusData === "lengkap";
+
   baris.push([
-    selTotalLabel(data.statusData === "lengkap" ? "Total / Gabungan" : "Subtotal Data Tersedia"),
-    selTeks("-", 8),
+    selTotalLabel(lengkap ? "Total / Gabungan" : "Subtotal Data Tersedia"),
+    selTeks("-", GAYA.TOTAL_TEKS),
     selInt(data.siswaGuru.siswa, true),
     selInt(data.siswaGuru.guru, true),
     selInt(data.siswaGuru.rombel, true),
-    selPersen(akTot?.kehadiranPersen ?? null, true),
-    selRupiah(kasTot?.selisih ?? null, true),
-    selRupiah(kasTot?.saldoAkhir ?? null, true),
-    selInt(sppTot?.menunggak ?? null, true),
-    selRupiah(sppTot?.nominalTunggakan ?? null, true),
-    selTeks(data.statusData === "lengkap" ? "Lengkap" : "Sebagian", 8),
-    selTeks(data.statusData === "lengkap" ? "Gabungan berbobot seluruh cakupan" : "Cakupan belum penuh", 8),
+    selPersen(akAktif?.kehadiranPersen ?? null, true),
+    selRupiah(kasAktif?.selisih ?? null, true),
+    selRupiah(kasAktif?.saldoAkhir ?? null, true),
+    selInt(sppAktif?.menunggak ?? null, true),
+    selRupiah(sppAktif?.nominalTunggakan ?? null, true),
+    selTeks(lengkap ? "Lengkap" : "Sebagian", GAYA.TOTAL_TEKS),
+    selTeks(lengkap ? "Gabungan berbobot seluruh cakupan" : "Cakupan belum penuh", GAYA.TOTAL_TEKS),
   ]);
+
   return {
     nama: "Ringkasan",
     lebar: [22, 10, 11, 10, 10, 15, 18, 18, 17, 18, 16, 42],
@@ -356,11 +440,12 @@ function sheetKondisiSekolah(data) {
   };
 }
 
-function sheetKeuangan(data) {
-  const kasTot = data.kas.cakupan.lengkap ? data.kas : data.kas.subtotalTersedia;
-  const sppTot = data.spp.cakupan.lengkap ? data.spp : data.spp.subtotalTersedia;
-  const baris = [
-    ...headerUmum(data, "Laporan Keuangan & SPP"),
+function buatSheetKeuangan(data) {
+  const kasAktif = data.kas.cakupan.lengkap ? data.kas : data.kas.subtotalTersedia;
+  const sppAktif = data.spp.cakupan.lengkap ? data.spp : data.spp.subtotalTersedia;
+
+  const barisKeuangan = [
+    ...buatHeaderUmum(data, "Laporan Keuangan & SPP"),
     [selInfo("Kesimpulan Keuangan"), selInfo(data.kesimpulanOtomatis.keuangan)],
     [selInfo("Kesimpulan SPP"), selInfo(data.kesimpulanOtomatis.spp)],
     [selInfo("Catatan Penting"), selInfo(data.spp.batasan)],
@@ -374,32 +459,31 @@ function sheetKeuangan(data) {
       selHeader("Saldo Akhir (Rp)"),
     ],
   ];
-  for (const s of data.tabelSekolah) {
-    const kasItem = data.spp.perSekolah.find((x) => x.id === s.id);
-    // Ambil kas per sekolah dari seri atau hitung langsung dari tabelSekolah + kas?
-    // Gunakan objek data.kasPerSekolah yang dikirim dari hitungRingkasan / fallback
-    const k = data._kasPerSekolah?.[s.id];
-    baris.push([
-      selTeks(s.nama),
-      selRupiah(k?.saldoAwal ?? null),
-      selRupiah(k?.pemasukan ?? null),
-      selRupiah(k?.pengeluaran ?? null),
-      selRupiah(s.selisihKas),
-      selRupiah(s.saldoAkhir),
+
+  for (const sekolah of data.tabelSekolah) {
+    const kasSekolah = data._kasPerSekolah?.[sekolah.id];
+    barisKeuangan.push([
+      selTeks(sekolah.nama),
+      selRupiah(kasSekolah?.saldoAwal ?? null),
+      selRupiah(kasSekolah?.pemasukan ?? null),
+      selRupiah(kasSekolah?.pengeluaran ?? null),
+      selRupiah(sekolah.selisihKas),
+      selRupiah(sekolah.saldoAkhir),
     ]);
-    void kasItem;
   }
-  baris.push([
+
+  barisKeuangan.push([
     selTotalLabel(data.kas.cakupan.lengkap ? "Total Kas" : `Subtotal (${data.kas.cakupan.label})`),
-    selRupiah(kasTot?.saldoAwal ?? null, true),
-    selRupiah(kasTot?.pemasukan ?? null, true),
-    selRupiah(kasTot?.pengeluaran ?? null, true),
-    selRupiah(kasTot?.selisih ?? null, true),
-    selRupiah(kasTot?.saldoAkhir ?? null, true),
+    selRupiah(kasAktif?.saldoAwal ?? null, true),
+    selRupiah(kasAktif?.pemasukan ?? null, true),
+    selRupiah(kasAktif?.pengeluaran ?? null, true),
+    selRupiah(kasAktif?.selisih ?? null, true),
+    selRupiah(kasAktif?.saldoAkhir ?? null, true),
   ]);
-  baris.push([]);
-  baris.push([selJudul("Rincian Status Tagihan SPP (sudah termasuk dalam pemasukan kas)")]);
-  baris.push([
+
+  barisKeuangan.push([]);
+  barisKeuangan.push([selJudul("Rincian Status Tagihan SPP (sudah termasuk dalam pemasukan kas)")]);
+  barisKeuangan.push([
     selHeader("Sekolah"),
     selHeader("Tarif/Siswa (Rp)"),
     selHeader("Lunas (Siswa)"),
@@ -411,33 +495,36 @@ function sheetKeuangan(data) {
     selHeader("Sisa Belum Dibayar (Rp)"),
     selHeader("Tunggakan (Rp)"),
   ]);
-  for (const s of data.spp.perSekolah) {
-    baris.push([
-      selTeks(s.nama),
-      selRupiah(s.tarif),
-      selInt(s.lunas),
-      selInt(s.belumJatuhTempo),
-      selInt(s.menunggak),
-      selPersen(s.persenMenunggak),
-      selRupiah(s.totalTagihan),
-      selRupiah(s.pembayaranTercatat),
-      selRupiah(s.sisaBelumDibayar),
-      selRupiah(s.nominalTunggakan),
+
+  for (const sekolah of data.spp.perSekolah) {
+    barisKeuangan.push([
+      selTeks(sekolah.nama),
+      selRupiah(sekolah.tarif),
+      selInt(sekolah.lunas),
+      selInt(sekolah.belumJatuhTempo),
+      selInt(sekolah.menunggak),
+      selPersen(sekolah.persenMenunggak),
+      selRupiah(sekolah.totalTagihan),
+      selRupiah(sekolah.pembayaranTercatat),
+      selRupiah(sekolah.sisaBelumDibayar),
+      selRupiah(sekolah.nominalTunggakan),
     ]);
   }
-  baris.push([
+
+  barisKeuangan.push([
     selTotalLabel(data.spp.cakupan.lengkap ? "Total SPP" : `Subtotal (${data.spp.cakupan.label})`),
-    selTeks("-", 8),
-    selInt(sppTot?.lunas ?? null, true),
-    selInt(sppTot?.belumJatuhTempo ?? null, true),
-    selInt(sppTot?.menunggak ?? null, true),
-    selPersen(sppTot?.persenMenunggak ?? null, true),
-    selRupiah(sppTot?.totalTagihan ?? null, true),
-    selRupiah(sppTot?.pembayaranTercatat ?? null, true),
-    selRupiah(sppTot?.sisaBelumDibayar ?? null, true),
-    selRupiah(sppTot?.nominalTunggakan ?? null, true),
+    selTeks("-", GAYA.TOTAL_TEKS),
+    selInt(sppAktif?.lunas ?? null, true),
+    selInt(sppAktif?.belumJatuhTempo ?? null, true),
+    selInt(sppAktif?.menunggak ?? null, true),
+    selPersen(sppAktif?.persenMenunggak ?? null, true),
+    selRupiah(sppAktif?.totalTagihan ?? null, true),
+    selRupiah(sppAktif?.pembayaranTercatat ?? null, true),
+    selRupiah(sppAktif?.sisaBelumDibayar ?? null, true),
+    selRupiah(sppAktif?.nominalTunggakan ?? null, true),
   ]);
 
+  // Lembar kedua: Tren kas bulanan dari awal tahun ajaran s.d. bulan terpilih
   const barisTren = [
     [selJudul(`Tren Kas Bulanan (${data.filter.tahunAjaran} s.d. ${data.filter.labelBulan})`)],
     [selBanner(data.simulasi ? "DATA SIMULASI" : "DATA SEKOLAH")],
@@ -452,28 +539,30 @@ function sheetKeuangan(data) {
       selHeader("Saldo Akhir (Rp)"),
     ],
   ];
-  for (const b of data.grafik.kasBulanan) {
+
+  for (const bulanItem of data.grafik.kasBulanan) {
     barisTren.push([
-      selTeks(b.label),
-      selTeks(`${b.tersedia}/${b.totalSekolah} sekolah`),
-      selRupiah(b.saldoAwal),
-      selRupiah(b.lengkap ? b.pemasukan : b.subtotalPemasukan),
-      selRupiah(b.lengkap ? b.pengeluaran : b.subtotalPengeluaran),
-      selRupiah(b.lengkap ? b.selisih : b.subtotalSelisih),
-      selRupiah(b.saldoAkhir),
+      selTeks(bulanItem.label),
+      selTeks(`${bulanItem.tersedia}/${bulanItem.totalSekolah} sekolah`),
+      selRupiah(bulanItem.saldoAwal),
+      selRupiah(bulanItem.lengkap ? bulanItem.pemasukan : bulanItem.subtotalPemasukan),
+      selRupiah(bulanItem.lengkap ? bulanItem.pengeluaran : bulanItem.subtotalPengeluaran),
+      selRupiah(bulanItem.lengkap ? bulanItem.selisih : bulanItem.subtotalSelisih),
+      selRupiah(bulanItem.saldoAkhir),
     ]);
   }
 
   return [
-    { nama: "Keuangan & SPP", lebar: [22, 18, 16, 22, 18, 14, 20, 22, 22, 18], baris },
+    { nama: "Keuangan & SPP", lebar: [22, 18, 16, 22, 18, 14, 20, 22, 22, 18], baris: barisKeuangan },
     { nama: "Tren Kas Bulanan", lebar: [18, 18, 18, 18, 18, 18, 18], baris: barisTren },
   ];
 }
 
-function sheetAkademik(data) {
-  const akTot = data.akademik.cakupan.lengkap ? data.akademik : data.akademik.subtotalTersedia;
+function buatSheetAkademik(data) {
+  const akAktif = data.akademik.cakupan.lengkap ? data.akademik : data.akademik.subtotalTersedia;
+
   const baris = [
-    ...headerUmum(data, "Laporan Akademik"),
+    ...buatHeaderUmum(data, "Laporan Akademik"),
     [selInfo("Kesimpulan"), selInfo(data.kesimpulanOtomatis.akademik)],
     [
       selInfo("Catatan Rumus"),
@@ -496,34 +585,37 @@ function sheetAkademik(data) {
       selHeader("Rata-rata Nilai"),
     ],
   ];
-  for (const s of data.akademik.perSekolah) {
+
+  for (const sekolah of data.akademik.perSekolah) {
     baris.push([
-      selTeks(s.nama),
-      selInt(s.hadir),
-      selInt(s.kesempatanHadir),
-      selPersen(s.kehadiranPersen),
-      selInt(s.tugasWajib),
-      selInt(s.jawabanMasuk),
-      selPersen(s.pengumpulanPersen),
-      selInt(s.jawabanDinilai),
-      selPersen(s.proporsiDinilaiPersen),
-      selInt(s.totalSkor),
-      selDesimal(s.rataNilai),
+      selTeks(sekolah.nama),
+      selInt(sekolah.hadir),
+      selInt(sekolah.kesempatanHadir),
+      selPersen(sekolah.kehadiranPersen),
+      selInt(sekolah.tugasWajib),
+      selInt(sekolah.jawabanMasuk),
+      selPersen(sekolah.pengumpulanPersen),
+      selInt(sekolah.jawabanDinilai),
+      selPersen(sekolah.proporsiDinilaiPersen),
+      selInt(sekolah.totalSkor),
+      selDesimal(sekolah.rataNilai),
     ]);
   }
+
   baris.push([
     selTotalLabel(data.akademik.cakupan.lengkap ? "Gabungan Berbobot" : `Subtotal (${data.akademik.cakupan.label})`),
-    selInt(akTot?.hadir ?? null, true),
-    selInt(akTot?.kesempatanHadir ?? null, true),
-    selPersen(akTot?.kehadiranPersen ?? null, true),
-    selInt(akTot?.tugasWajib ?? null, true),
-    selInt(akTot?.jawabanMasuk ?? null, true),
-    selPersen(akTot?.pengumpulanPersen ?? null, true),
-    selInt(akTot?.jawabanDinilai ?? null, true),
-    selPersen(akTot?.proporsiDinilaiPersen ?? null, true),
-    selInt(akTot?.totalSkor ?? null, true),
-    selDesimal(akTot?.rataNilai ?? null, true),
+    selInt(akAktif?.hadir ?? null, true),
+    selInt(akAktif?.kesempatanHadir ?? null, true),
+    selPersen(akAktif?.kehadiranPersen ?? null, true),
+    selInt(akAktif?.tugasWajib ?? null, true),
+    selInt(akAktif?.jawabanMasuk ?? null, true),
+    selPersen(akAktif?.pengumpulanPersen ?? null, true),
+    selInt(akAktif?.jawabanDinilai ?? null, true),
+    selPersen(akAktif?.proporsiDinilaiPersen ?? null, true),
+    selInt(akAktif?.totalSkor ?? null, true),
+    selDesimal(akAktif?.rataNilai ?? null, true),
   ]);
+
   return {
     nama: "Akademik",
     lebar: [22, 12, 16, 15, 13, 15, 16, 15, 18, 13, 16],
@@ -531,10 +623,11 @@ function sheetAkademik(data) {
   };
 }
 
-function sheetSiswaGuru(data) {
+function buatSheetSiswaGuru(data) {
   const sg = data.siswaGuru;
+
   const baris = [
-    ...headerUmum(data, "Laporan Siswa & Guru"),
+    ...buatHeaderUmum(data, "Laporan Siswa & Guru"),
     [selInfo("Kesimpulan"), selInfo(data.kesimpulanOtomatis.siswa)],
     [selInfo("Penjelasan Rasio"), selInfo(sg.penjelasanRasio)],
     [],
@@ -551,23 +644,25 @@ function sheetSiswaGuru(data) {
       selHeader("Rata-rata Isi Rombel"),
     ],
   ];
-  for (const s of sg.perSekolah) {
+
+  for (const sekolah of sg.perSekolah) {
     baris.push([
-      selTeks(s.nama),
-      selTeks(s.jenjang),
-      selInt(s.siswa),
-      selInt(s.siswaLalu),
-      selInt(s.siswaDelta),
-      selPersen(s.siswaDeltaPersen),
-      selInt(s.guru),
-      selInt(s.rombel),
-      selDesimal(s.rasioSiswaGuru),
-      selDesimal(s.rataSiswaPerRombel),
+      selTeks(sekolah.nama),
+      selTeks(sekolah.jenjang),
+      selInt(sekolah.siswa),
+      selInt(sekolah.siswaLalu),
+      selInt(sekolah.siswaDelta),
+      selPersen(sekolah.siswaDeltaPersen),
+      selInt(sekolah.guru),
+      selInt(sekolah.rombel),
+      selDesimal(sekolah.rasioSiswaGuru),
+      selDesimal(sekolah.rataSiswaPerRombel),
     ]);
   }
+
   baris.push([
     selTotalLabel("Total / Gabungan"),
-    selTeks("-", 8),
+    selTeks("-", GAYA.TOTAL_TEKS),
     selInt(sg.siswa, true),
     selInt(sg.siswaLalu, true),
     selInt(sg.siswaDelta, true),
@@ -577,13 +672,25 @@ function sheetSiswaGuru(data) {
     selDesimal(sg.rasioSiswaGuru, true),
     selDesimal(sg.rataSiswaPerRombel, true),
   ]);
+
   baris.push([]);
   baris.push([selJudul("Tren Jumlah Siswa per Tahun Ajaran")]);
-  const ids = sg.perSekolah.map((s) => s.id);
-  baris.push([selHeader("Tahun Ajaran"), selHeader("Total Siswa"), ...sg.perSekolah.map((s) => selHeader(s.nama))]);
-  for (const t of data.grafik.trenSiswa) {
-    baris.push([selTeks(t.tahunAjaran), selInt(t.total), ...ids.map((id) => selInt(t.perSekolah[id]))]);
+
+  const daftarIdSekolah = sg.perSekolah.map((sekolah) => sekolah.id);
+  baris.push([
+    selHeader("Tahun Ajaran"),
+    selHeader("Total Siswa"),
+    ...sg.perSekolah.map((sekolah) => selHeader(sekolah.nama)),
+  ]);
+
+  for (const tren of data.grafik.trenSiswa) {
+    baris.push([
+      selTeks(tren.tahunAjaran),
+      selInt(tren.total),
+      ...daftarIdSekolah.map((id) => selInt(tren.perSekolah[id])),
+    ]);
   }
+
   return {
     nama: "Siswa & Guru",
     lebar: [22, 10, 16, 18, 17, 15, 10, 10, 17, 20],
@@ -591,24 +698,41 @@ function sheetSiswaGuru(data) {
   };
 }
 
+// =========================================================================
+// Ekspor Publik
+// =========================================================================
+
 export const JENIS_LAPORAN_VALID = Object.freeze(["ringkasan", "keuangan", "akademik", "siswa-guru"]);
 
+/**
+ * Membangun Buffer file Excel (.xlsx) sesuai jenis laporan yang diminta.
+ */
 export function buatBufferXlsx(dataRingkasan, jenis = "ringkasan", kasPerSekolah = {}) {
-  const payload = { ...dataRingkasan, _kasPerSekolah: kasPerSekolah };
   if (!JENIS_LAPORAN_VALID.includes(jenis)) {
-    const err = new Error(`Jenis laporan "${jenis}" tidak dikenal. Pilih: ${JENIS_LAPORAN_VALID.join(", ")}.`);
+    const err = new Error(
+      `Jenis laporan "${jenis}" tidak dikenal. Pilih: ${JENIS_LAPORAN_VALID.join(", ")}.`,
+    );
     err.status = 400;
     throw err;
   }
-  let sheets;
+
+  const payload = { ...dataRingkasan, _kasPerSekolah: kasPerSekolah };
+  let daftarSheet;
+
   if (jenis === "ringkasan") {
-    sheets = [sheetKondisiSekolah(payload), ...sheetKeuangan(payload), sheetAkademik(payload), sheetSiswaGuru(payload)];
+    daftarSheet = [
+      buatSheetKondisiSekolah(payload),
+      ...buatSheetKeuangan(payload),
+      buatSheetAkademik(payload),
+      buatSheetSiswaGuru(payload),
+    ];
   } else if (jenis === "keuangan") {
-    sheets = sheetKeuangan(payload);
+    daftarSheet = buatSheetKeuangan(payload);
   } else if (jenis === "akademik") {
-    sheets = [sheetAkademik(payload)];
+    daftarSheet = [buatSheetAkademik(payload)];
   } else {
-    sheets = [sheetSiswaGuru(payload)];
+    daftarSheet = [buatSheetSiswaGuru(payload)];
   }
-  return bangunWorkbook(sheets);
+
+  return bangunWorkbook(daftarSheet);
 }

@@ -30,21 +30,25 @@ Jalankan di port lain (misalnya `3105`):
 - PowerShell: `$env:YAYASAN_PORT=3105; npm.cmd run preview:yayasan`
 - CMD: `set YAYASAN_PORT=3105 && npm run preview:yayasan`
 
-### Jalur Terintegrasi di Aplikasi Utama SIAKAD
-Saat aplikasi utama (`npm start` dengan MariaDB) berjalan, memilih peran **Yayasan** di menu *Ganti akun demo* otomatis menampilkan `DashboardYayasan` yang sama tanpa mengubah perilaku 6 peran lain (`Guru`, `Siswa`, `Orang tua`, `Operator`, `Kepala sekolah`, `Super admin`).
+### Jalur Terintegrasi di Aplikasi Utama SIAKAD (MariaDB)
+Saat aplikasi utama (`npm start` dengan MariaDB) berjalan, `server.js` otomatis menerapkan migrasi `db/migrations/002_yayasan.sql`, mengisi data awal Yayasan ke MariaDB (bila tabel Yayasan masih kosong), dan melayani seluruh endpoint `/api/yayasan/*` langsung dari MariaDB lewat `db/yayasan/sumber-mariadb.js` (tanpa fallback diam-diam ke file JSON). Memilih peran **Yayasan** di menu *Ganti akun demo* menampilkan `DashboardYayasan` dengan data langsung dari MariaDB tanpa mengubah perilaku 6 peran lain (`Guru`, `Siswa`, `Orang tua`, `Operator`, `Kepala sekolah`, `Super admin`).
 
 ---
 
 ## 2. Struktur Modul
 
 ```text
+db/migrations/
+  002_yayasan.sql       # Migrasi 7 tabel Yayasan + view rekap_bulanan_yayasan (InnoDB, utf8mb4)
+
 db/yayasan/
-  data-simulasi.json    # Fixture fiktif di sisi server (tidak masuk bundel browser)
-  sumber-simulasi.js    # Penyedia data simulasi (kontrak yang kelak diganti sumber MariaDB)
+  data-simulasi.json    # Fixture fiktif di sisi server (dipakai preview lokal & data awal MariaDB)
+  sumber-simulasi.js    # Penyedia data simulasi sinkron (untuk preview:yayasan & uji tanpa DB)
+  sumber-mariadb.js     # Penyedia data MariaDB (baca snapshot transaksi, isi awal batch, helper tulis)
   aturan.js             # Ambang batas peringatan simulasi + helper tanggal/bulan WIB
   hitung.js             # Perhitungan murni, agregasi berbobot, deteksi data sebagian/kosong
   xlsx.js               # Generator berkas Excel (.xlsx / OOXML) murni dengan sel angka numerik
-  handler.js            # Router GET /api/yayasan/* (dipakai server utama & server preview)
+  handler.js            # Router GET /api/yayasan/* (dipakai server utama MariaDB & server preview)
 
 src/yayasan/
   DashboardYayasan.jsx  # Cangkang utama (sidebar 6 menu, header tunggal, filter, dialog)
@@ -152,19 +156,19 @@ Mengembalikan payload ringkasan terfilter untuk satu sekolah ditambah objek `pro
 
 ---
 
-## 5. Data yang Harus Disiapkan Backend MariaDB Nanti
+## 5. Integrasi Backend MariaDB (Sudah Terpasang)
 
-Agar teman bagian database tidak perlu merombak UI ataupun `hitung.js`, cukup buat modul baru (misalnya `db/yayasan/sumber-mariadb.js`) yang memenuhi kontrak penyedia data di `db/yayasan/sumber-simulasi.js` — **tanpa fallback diam-diam ke data simulasi jika query MariaDB gagal**.
+Modul Yayasan sudah terhubung ke MariaDB lewat migrasi **`db/migrations/002_yayasan.sql`** dan penyedia **`db/yayasan/sumber-mariadb.js`** — **tanpa fallback diam-diam ke data simulasi jika query MariaDB gagal** (mengembalikan HTTP `503`).
 
-| Method penyedia | Sumber / tabel yang dibutuhkan di MariaDB nanti | Field wajib |
+| Method / Fungsi | Tabel MariaDB yang digunakan | Keterangan |
 | :--- | :--- | :--- |
-| `ambilMetadata()` | Tabel profil yayasan / konfigurasi sistem | `simulasi: false`, `yayasan`, `zonaWaktu`, `pilihanAwal` |
-| `ambilSekolah()` | Tabel master `sekolah` (dukungan multi-sekolah) | `id`, `nama`, `jenjang`, `kepala`, `email`, `alamat` |
-| `ambilTahunan()` | Rekap per `sekolah_id` dan `tahun_ajaran` dari `siswa`, `akun` (peran Guru), `rombel` | `tahunAjaran`, `sekolah`, `siswa`, `guru`, `rombel` |
-| `ambilBulanan()` | Rekap/agregasi bulanan per `sekolah_id`, `tahun_ajaran`, `bulan` (`YYYY-MM`):<br>• **Kas**: tabel transaksi kas/arus kas sekolah (`saldoAwal`, `pemasukan`, `pengeluaran`)<br>• **SPP**: tabel tagihan & pembayaran SPP (`lunas`, `belumJatuhTempo`, `menunggak`, `tarif` atau langsung nominal per status jika tarif bervariasi/cicilan)<br>• **Akademik**: agregasi presensi (`hadir`, `kesempatanHadir`) dan LMS (`tugasWajib`, `jawabanMasuk`, `jawabanDinilai`, `totalSkor`) | `sekolah`, `tahunAjaran`, `bulan`, `diperbaruiPada`, `kas` (`object \| null`), `spp` (`object \| null`), `akademik` (`object \| null`) |
+| `ambilMetadata()` | `yayasan_profil` | Profil yayasan, penanda `simulasi`, zona waktu, dan filter awal |
+| `ambilSekolah()` | `yayasan_sekolah` | Master unit sekolah (`smk`, `sma`, `smp`, `sd`) beserta kepala sekolah & kontak |
+| `ambilTahunan()` | `yayasan_rekap_tahunan` | Rekap tahunan siswa, guru, dan rombel per `tahun_ajaran` & `sekolah_id` |
+| `ambilBulanan()` | `yayasan_laporan_bulanan` + `LEFT JOIN` `yayasan_kas_bulanan`, `yayasan_spp_bulanan`, `yayasan_akademik_bulanan` (juga tersedia view `rekap_bulanan_yayasan`) | Laporan bulanan per sekolah; bagian yang belum ada di tabel anak otomatis terbaca sebagai `null` sehingga status data sebagian tetap akurat |
+| `isiAwalYayasan()` / `simpan*Yayasan()` | Seluruh 7 tabel `yayasan_*` | Pengisian awal otomatis via `bootstrap()`, backup/restore di `db/transfer.js`, serta helper upsert untuk pengembangan form input lanjutan |
 
-### Pekerjaan Integrasi Sebelum Pemakaian Data Asli
+### Sisa Pekerjaan Sebelum Pemakaian Data Sekolah Asli
 1. **Autentikasi & otorisasi server**: endpoint `/api/yayasan/*` wajib memeriksa sesi login di server dan memastikan peran pengguna benar-benar `Yayasan` (jangan percaya role dari browser).
-2. **Dukungan multi-sekolah & periode di skema MariaDB**: v0.3.0 saat ini masih 1 sekolah (`SMK Nusantara`) dan 1 periode; perlu migrasi baru (`002_...sql`, jangan edit `001_sekolah.sql`) untuk tabel `sekolah`, `kas_bulanan` / transaksi kas, `tagihan_spp`, dan `presensi` jika akan dipasok dari database nyata.
-3. **Cicilan & tarif beragam**: jika sekolah asli menerapkan tarif SPP berbeda per kelas/beasiswa atau pembayaran cicilan, perlu penyesuaian field `spp` agar menerima nominal langsung per status dari database (bukan `jumlahSiswa × satuTarif`).
-4. **Hapus penanda simulasi secara jujur**: hanya set `simulasi: false` setelah seluruh sumber data benar-benar berasal dari MariaDB dan melewati uji akses.
+2. **Cicilan & tarif beragam**: jika sekolah asli menerapkan tarif SPP berbeda per kelas/beasiswa atau pembayaran cicilan, sesuaikan kolom `yayasan_spp_bulanan` agar menyimpan nominal langsung per status.
+3. **Hapus penanda simulasi secara jujur**: ubah `yayasan_profil.simulasi = 0` di MariaDB hanya setelah data asli masuk dan autentikasi sesi teruji.

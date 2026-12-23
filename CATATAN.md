@@ -1,3 +1,24 @@
+# SIAKAD 0.3.0 + Dual-Mode MariaDB Yayasan (Data Asli & Data Dummy) · 23 Desember 2026
+
+- **Kebutuhan & alasan**: Menyediakan 2 mode data Yayasan yang sama-sama tersimpan di MariaDB — **Data Asli** (membaca langsung tabel operasional `siswa`, `akun`, `rombel`, `kelas`, `konten`, `jawaban`, `nilai`, `pembayaran` + `yayasan_*` tanpa badge simulasi) dan **Data Dummy** (4 sekolah, 5 tahun riwayat, 48 laporan bulanan di tabel `yayasan_dummy_*` dengan penanda simulasi yang jelas) — lengkap dengan fitur **Change Mode** di antarmuka serta kunci produksi (`SIAKAD_YAYASAN_KUNCI_ASLI=1`).
+- **Migrasi baru**: `db/migrations/003_yayasan_data_asli.sql` (pembersihan data simulasi lama dari tabel asli) dan `db/migrations/004_yayasan_dual_mode.sql` (kolom `mode_aktif` pada `yayasan_profil`, 6 tabel `yayasan_dummy_*`, serta view `rekap_bulanan_yayasan_dummy`).
+- **Fitur baru**:
+  - Endpoint `POST /api/yayasan/mode` (pindah antara `asli` dan `dummy`, tersimpan di MariaDB dan tercatat pada `aktivitas`) dan `POST /api/yayasan/reset-dummy` (mengembalikan dataset dummy ke kondisi awal tanpa menyentuh tabel asli).
+  - Kontrol **Data Asli | Dummy** (+ tombol **Reset** saat di mode Dummy) di header `DashboardYayasan.jsx`.
+  - Pengaman produksi `SIAKAD_YAYASAN_KUNCI_ASLI=1` di `.env` untuk mengunci aplikasi ke Data Asli dan menyembunyikan tombol ganti mode saat dipakai klien.
+  - Skala grafik kas bulanan otomatis menyesuaikan nominal kecil (ratusan ribu) maupun besar (ratusan juta).
+
+# SIAKAD 0.3.0 + Integrasi MariaDB Modul Yayasan & Refactor Kode · 23 Desember 2026
+
+- **Kebutuhan & alasan**: Mengintegrasikan modul Dashboard Yayasan ke database MariaDB agar sejajar dengan alur peran Guru dan peran lainnya (menggunakan pool koneksi, transaksi, migrasi skema, serta backup/restore terpadu), sekaligus merapikan seluruh struktur kode backend dan frontend agar mudah dibaca pemula dan lebih optimal.
+- **File baru**: `db/migrations/002_yayasan.sql` (7 tabel Yayasan + view `rekap_bulanan_yayasan`), `db/yayasan/sumber-mariadb.js` (penyedia baca snapshot MariaDB, pengisi data awal batch, dan helper tulis/upsert `simpanSekolahYayasan`, `simpanRekapTahunanYayasan`, `simpanLaporanBulananYayasan`).
+- **File yang diperbarui**: `server.js` (menghubungkan `/api/yayasan/*` langsung ke `buatSumberMariaDb(pool)` tanpa fallback diam-diam ke JSON), `db/yayasan/handler.js` (mendukung penyedia asinkron MariaDB & sinkron simulasi tanpa mengimpor `.env`), `db/transfer.js` (dukungan `bootstrap`, `backup`, dan `restore` termasuk upgrade otomatis dari skema 001 dan kompatibilitas cadangan lama), `scripts/check.js`, `db/contoh-baca.sql`, `tests/mariadb.integration.js`, `tests/yayasan.test.mjs`, `docs/YAYASAN.md`, serta perapihan & optimasi menyeluruh pada `db/`, `src/`, `scripts/`, dan `style.css`.
+- **Dampak ke data & tim**: File migrasi lama `db/migrations/001_sekolah.sql` tidak diubah sehingga checksum `riwayat_migrasi` tetap utuh. Database tim yang sudah terinisialisasi akan otomatis menjalankan migrasi `002_yayasan.sql` dan mengisi tabel Yayasan saat server mulai tanpa mengubah data sekolah yang sudah ada. Jalur `npm run preview:yayasan` tetap berjalan terisolasi tanpa MariaDB.
+- **Cara uji & hasil teramati**:
+  - `npm run build` → `aplikasi.js` (473.6kb) dan `preview-yayasan.js` (290.0kb) berhasil dibangun tanpa galat.
+  - `npm test` → 20/20 uji otomatis lulus (11 uji SIAKAD inti + 9 uji Yayasan termasuk adaptor MariaDB, konversi BigInt, data sebagian NULL, dan galat 503 tanpa fallback).
+  - `npm run test:db` siap dijalankan pada MariaDB lokal sesudah `npm run setup` (7 uji integrasi, termasuk verifikasi tabel/view Yayasan, endpoint HTTP `/api/yayasan/*`, dan uji tulis + rollback).
+
 # SIAKAD 0.3.0 + Modul Dashboard Yayasan (Simulasi) · 23 Desember 2026
 
 - **Kebutuhan & alasan**: Mengembangkan frontend dan backend simulasi khusus peran **Yayasan** (4 sekolah: SMK, SMA, SMP, SD Nusantara) sementara pekerjaan database MariaDB dan login oleh anggota tim lain masih berlangsung, agar tim bisa langsung menguji tampilan, filter, grafik, peringatan, dan laporan tanpa menyentuh database tim.

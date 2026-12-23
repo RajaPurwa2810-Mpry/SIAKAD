@@ -1,4 +1,6 @@
-import { muat } from "./api.js";
+// Komponen utama aplikasi SIAKAD untuk seluruh 7 peran simulasi.
+// Khusus peran "Yayasan", tampilan didelegasikan ke komponen DashboardYayasan agar terpisah rapi.
+
 import { useEffect, useRef, useState } from "react";
 import {
   School as SchoolIcon,
@@ -26,11 +28,17 @@ import {
   History,
   Info,
 } from "lucide-react";
+import { muat } from "./api.js";
 import { Daftar, Tambah, Undang, Gabung } from "./Undangan.jsx";
 import { roles, types, groupOf, members } from "./sekolah.js";
 import { Cover } from "./Sampul.jsx";
 import DashboardYayasan from "./yayasan/DashboardYayasan.jsx";
-const icons = {
+
+// =========================================================================
+// Konstanta Navigasi, Ikon Menu, dan Fungsi Format Pembantu
+// =========================================================================
+
+const IKON_MENU = {
   "Kelas saya": BookOpen,
   "Tugas & ujian": ClipboardList,
   Penilaian: NotebookPen,
@@ -41,7 +49,8 @@ const icons = {
   Ringkasan: ChartColumn,
   "Log aktivitas": History,
 };
-const menus = {
+
+const MENU_PER_PERAN = {
   Guru: ["Kelas saya", "Tugas & ujian", "Penilaian", "Arsip kelas"],
   Operator: ["Data rombel"],
   Siswa: ["Kelas saya", "Tugas & ujian", "Nilai"],
@@ -50,24 +59,79 @@ const menus = {
   Yayasan: ["Ringkasan"],
   "Super admin": ["Ringkasan", "Log aktivitas"],
 };
-const names = ["Dimas Pratama", "", "Wali", "Rina Lestari", "Budi Santoso", "Ayu Wijaya", "Admin TI"];
-const isTask = (w) => ["Tugas", "Ujian"].includes(w.type);
-const date = (v) =>
-  new Date(v).toLocaleString("id-ID", {
+
+const NAMA_PER_PERAN = [
+  "Dimas Pratama",
+  "",
+  "Wali",
+  "Rina Lestari",
+  "Budi Santoso",
+  "Ayu Wijaya",
+  "Admin TI",
+];
+
+/**
+ * Mengecek apakah sebuah konten merupakan Tugas atau Ujian (membutuhkan jawaban siswa).
+ */
+function adalahTugasAtauUjian(konten) {
+  return ["Tugas", "Ujian"].includes(konten.type);
+}
+
+/**
+ * Memformat tanggal/waktu ISO ke tampilan singkat zona waktu Indonesia Barat (WIB).
+ */
+function formatWaktuWib(nilaiWaktu) {
+  const hasil = new Date(nilaiWaktu).toLocaleString("id-ID", {
     day: "numeric",
     month: "short",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
     timeZone: "Asia/Jakarta",
-  }) + " WIB";
+  });
+  return `${hasil} WIB`;
+}
+
+/**
+ * Mengambil dua huruf inisial dari nama pengguna untuk avatar header.
+ */
+function ambilInisialNama(namaLengkap) {
+  return namaLengkap
+    .split(" ")
+    .slice(0, 2)
+    .map((kata) => kata[0])
+    .join("");
+}
+
+/**
+ * Menentukan label status pengiriman pada baris daftar tugas/ujian.
+ */
+function labelStatusKonten(konten, daftarJawaban, adalahGuru) {
+  if (adalahGuru) {
+    return `${daftarJawaban.length} jawaban`;
+  }
+  if (daftarJawaban.length > 0) {
+    return "Terkirim";
+  }
+  if (konten.due && Date.parse(konten.due) <= Date.now()) {
+    return "Ditutup";
+  }
+  return "Belum dikirim";
+}
+
+// =========================================================================
+// Komponen Dialog Modal Native (<dialog>)
+// =========================================================================
+
 function Modal({ title, close, children }) {
-  const ref = useRef(null);
+  const dialogRef = useRef(null);
+
   useEffect(() => {
-    ref.current?.showModal();
+    dialogRef.current?.showModal();
   }, []);
+
   return (
-    <dialog ref={ref} aria-label={title} onCancel={close}>
+    <dialog ref={dialogRef} aria-label={title} onCancel={close}>
       <div className="row">
         <h2>{title}</h2>
         <button aria-label="Tutup" onClick={close}>
@@ -78,86 +142,139 @@ function Modal({ title, close, children }) {
     </dialog>
   );
 }
+
+// =========================================================================
+// Komponen Utama Aplikasi SIAKAD
+// =========================================================================
+
 export default function App() {
-  const [mode, setMode] = useState("rombel");
+  // State data server dan status komunikasi jaringan
+  const [data, setData] = useState();
+  const [busy, setBusy] = useState(false);
   const [offset, setOffset] = useState(0);
-  const [data, setData] = useState(),
-    [busy, setBusy] = useState(false);
-  const [page, setPage] = useState("Kelas saya"),
-    [modal, setModal] = useState(""),
-    [drawer, setDrawer] = useState(false);
-  const [query, setQuery] = useState(""),
-    [filter, setFilter] = useState(""),
-    [list, setList] = useState(false);
-  const [courseId, setCourse] = useState(""),
-    [tab, setTab] = useState("Semua"),
-    [target, setTarget] = useState("");
-  const [workId, setWork] = useState(""),
-    [kind, setKind] = useState("Materi"),
-    [groupId, setGroup] = useState("");
-  const [error, setError] = useState(""),
-    [toast, setToast] = useState("");
-  const role = data?.role ?? "Guru",
-    student = data?.student ?? "Nadia Utami";
-  const teacher = role === "Guru",
-    pupil = role === "Siswa";
-  function open(name = "") {
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+
+  // State navigasi halaman, drawer mobile, dan modal aktif
+  const [page, setPage] = useState("Kelas saya");
+  const [modal, setModal] = useState("");
+  const [drawer, setDrawer] = useState(false);
+
+  // State filter daftar kelas dan tampilan kisi/daftar
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("");
+  const [list, setList] = useState(false);
+
+  // State detail kelas, tab aktif, dan target aksi form
+  const [mode, setMode] = useState("rombel");
+  const [courseId, setCourse] = useState("");
+  const [tab, setTab] = useState("Semua");
+  const [target, setTarget] = useState("");
+  const [workId, setWork] = useState("");
+  const [kind, setKind] = useState("Materi");
+  const [groupId, setGroup] = useState("");
+
+  const role = data?.role ?? "Guru";
+  const student = data?.student ?? "Nadia Utami";
+  const adalahGuru = role === "Guru";
+  const adalahSiswa = role === "Siswa";
+
+  /**
+   * Membuka modal tertentu (atau menutup modal bila dipanggil tanpa argumen).
+   */
+  function bukaModal(namaModal = "") {
     setError("");
-    if (name === "kelas") setMode("rombel");
-    setModal(name);
+    if (namaModal === "kelas") {
+      setMode("rombel");
+    }
+    setModal(namaModal);
     setDrawer(false);
   }
-  function nav(p, id = "") {
-    setPage(p);
+
+  /**
+   * Berpindah menu utama atau masuk ke halaman detail satu kelas.
+   */
+  function pindahHalaman(halamanTujuan, idKelas = "") {
+    setPage(halamanTujuan);
     setQuery("");
     setFilter("");
-    setCourse(id);
+    setCourse(idKelas);
     setTab("Semua");
-    open();
+    bukaModal();
   }
-  async function request(r, person, form) {
+
+  /**
+   * Mengirim permintaan baca/tulis ke endpoint /api/sekolah dan memperbarui tampilan.
+   */
+  async function kirimPermintaan(peranTujuan, siswaTujuan, form) {
     if (busy) return;
+
     setBusy(true);
     setError("");
     setToast("");
+
     try {
-      const result = await muat({ role: r, student: person, revision: data?.revision, form });
-      setData(result);
-      setOffset(result.serverTime - Date.now());
-      open();
+      const hasil = await muat({
+        role: peranTujuan,
+        student: siswaTujuan,
+        revision: data?.revision,
+        form,
+      });
+
+      setData(hasil);
+      setOffset(hasil.serverTime - Date.now());
+      bukaModal();
+
       if (!form) {
-        nav(menus[result.role][0]);
-        if (result.demo) sessionStorage.setItem("profil", JSON.stringify([result.role, result.student]));
+        pindahHalaman(MENU_PER_PERAN[hasil.role][0]);
+        if (hasil.demo) {
+          sessionStorage.setItem("profil", JSON.stringify([hasil.role, hasil.student]));
+        }
       } else {
-        if (["kelas", "arsip"].includes(String(form.action))) nav("Kelas saya");
-        if (form.action === "undang") open("undang");
-        if (form.action === "gabung") nav("Kelas saya");
-        if (form.action !== "undang") setToast(result.message);
+        if (["kelas", "arsip"].includes(String(form.action))) {
+          pindahHalaman("Kelas saya");
+        }
+        if (form.action === "undang") {
+          bukaModal("undang");
+        }
+        if (form.action === "gabung") {
+          pindahHalaman("Kelas saya");
+        }
+        if (form.action !== "undang") {
+          setToast(hasil.message);
+        }
       }
-    } catch (e) {
-      setError(e.message);
+    } catch (err) {
+      setError(err.message);
     } finally {
       setBusy(false);
     }
   }
+
+  // Muat profil terakhir dari sessionStorage saat halaman pertama kali dibuka
   useEffect(() => {
-    const [r, n] = JSON.parse(sessionStorage.getItem("profil") || '["Guru","Nadia Utami"]');
-    void request(r, n);
+    const [peranAwal, siswaAwal] = JSON.parse(
+      sessionStorage.getItem("profil") || '["Guru","Nadia Utami"]',
+    );
+    void kirimPermintaan(peranAwal, siswaAwal);
   }, []);
+
+  // Hilangkan notifikasi toast secara otomatis setelah 3,5 detik
   useEffect(() => {
-    if (toast) {
-      const t = setTimeout(() => setToast(""), 3500);
-      return () => clearTimeout(t);
-    }
+    if (!toast) return;
+    const idTimer = setTimeout(() => setToast(""), 3500);
+    return () => clearTimeout(idTimer);
   }, [toast]);
-  if (!data)
+
+  // Tampilan awal saat data dari server masih dimuat atau gagal terhubung
+  if (!data) {
     return (
       <main>
         <h2>SIAKAD</h2>
         {error ? (
           <>
             <p>{error}</p>
-            <button className="primary" onClick={() => request("Guru", student)}>
+            <button className="primary" onClick={() => kirimPermintaan("Guru", student)}>
               Coba lagi
             </button>
           </>
@@ -166,537 +283,723 @@ export default function App() {
         )}
       </main>
     );
+  }
+
+  // =========================================================================
+  // Data Turunan untuk Tampilan Halaman Aktif
+  // =========================================================================
+
   const { s, people, stats } = data;
-  const name = pupil ? student : role === "Orang tua" ? "Wali " + student : names[roles.indexOf(role)];
-  const current = s.courses.find((c) => c.id === courseId);
-  const course = (id) => s.courses.find((c) => c.id === id);
-  const work = s.works.find((w) => w.id === workId);
-  const group = groupOf(s, groupId);
-  const groupName = (c) => groupOf(s, c.group)?.name ?? "Kelas mandiri";
-  const send = (form) => request(role, student, form);
-  const matching = s.courses.filter(
-    (c) =>
-      c.archived === (page === "Arsip kelas") &&
-      (!filter || filter === (c.group || "mandiri")) &&
-      (c.name + " " + groupName(c)).toLowerCase().includes(query.trim().toLowerCase()),
+
+  let namaTampil = NAMA_PER_PERAN[roles.indexOf(role)];
+  if (adalahSiswa) {
+    namaTampil = student;
+  } else if (role === "Orang tua") {
+    namaTampil = `Wali ${student}`;
+  }
+
+  const cariKelas = (id) => s.courses.find((item) => item.id === id);
+  const namaRombelKelas = (kelasItem) => groupOf(s, kelasItem.group)?.name ?? "Kelas mandiri";
+  const kirimAksi = (form) => kirimPermintaan(role, student, form);
+
+  const kelasAktif = cariKelas(courseId);
+  const kelasDipilih = cariKelas(target);
+  const kontenAktif = s.works.find((item) => item.id === workId);
+  const rombelDipilih = groupOf(s, groupId);
+
+  const kataCariBersih = query.trim().toLowerCase();
+  const kelasCocok = s.courses.filter((item) => {
+    const cocokStatusArsip = item.archived === (page === "Arsip kelas");
+    const cocokFilterRombel = !filter || filter === (item.group || "mandiri");
+    const cocokKata = `${item.name} ${namaRombelKelas(item)}`
+      .toLowerCase()
+      .includes(kataCariBersih);
+    return cocokStatusArsip && cocokFilterRombel && cocokKata;
+  });
+
+  const daftarKonten = s.works.filter((item) =>
+    kelasAktif
+      ? item.course === kelasAktif.id
+      : adalahTugasAtauUjian(item) && !cariKelas(item.course).archived,
   );
-  const jobs = s.works.filter((w) =>
-    current ? w.course === current.id : isTask(w) && !course(w.course).archived,
+
+  const daftarJawaban = s.answers.filter((item) =>
+    s.works.some((w) => w.id === item.work && (page === "Nilai" || !cariKelas(w.course).archived)),
   );
-  const answers = s.answers.filter((a) =>
-    s.works.some((w) => w.id === a.work && (page === "Nilai" || !course(w.course).archived)),
+
+  const daftarNilai =
+    page === "Nilai" ? daftarJawaban.filter((item) => item.grade !== null) : daftarJawaban;
+
+  const jawabanAktif = s.answers.find(
+    (item) => item.work === workId && item.student === (adalahGuru ? target : student),
   );
-  const grades = page === "Nilai" ? answers.filter((a) => a.grade !== null) : answers;
-  function submit(e) {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const form = {
-      ...Object.fromEntries(fd),
-      action: modal,
-      groups: fd.getAll("groups"),
-      target,
-      group: groupId,
-      course: work?.course ?? courseId,
-      work: workId,
-      type: kind,
-    };
-    if (form.due) form.due = new Date(form.due + ":00+07:00").toISOString();
-    void request(role, student, form);
-  }
-  function grade(a) {
-    setWork(a.work);
-    setTarget(a.student);
-    open("nilai");
-  }
-  function task(w) {
-    setWork(w.id);
-    open("baca");
-  }
-  function post() {
-    setWork("");
-    setKind("Materi");
-    open("posting");
-  }
-  function options(c) {
-    setWork("");
-    setTarget(c.id);
-    open("opsi");
-  }
-  const selected = course(target);
-  const answer = s.answers.find((a) => a.work === workId && a.student === (teacher ? target : student));
-  const empty = (text) => <p className="empty">{text}</p>;
-  const titles = {
+
+  const halamanDaftarKelas = ["Kelas saya", "Arsip kelas"].includes(page);
+  const judulHalamanAktif = kelasAktif?.name ?? page;
+
+  const judulModalMap = {
     tambah: "Tambah siswa ke kelas",
     undang: "Undangan kelas",
     gabung: "Gabung kelas",
     profil: "Ganti akun demo",
     kelas: "Buat kelas",
-    opsi: selected?.name,
+    opsi: kelasDipilih?.name,
     posting: "Tambah konten",
-    baca: work?.title ?? "",
+    baca: kontenAktif?.title ?? "",
     nilai: "Penilaian",
     siswa: "Tambah siswa",
     rombel: "Buat rombel",
     info: "Panduan demo",
-    arsip: selected?.archived ? "Pulihkan kelas?" : "Arsipkan kelas?",
+    arsip: kelasDipilih?.archived ? "Pulihkan kelas?" : "Arsipkan kelas?",
   };
-  const activePage = current?.name ?? page;
-  const roomPage = ["Kelas saya", "Arsip kelas"].includes(page);
-  const groupList = s.groups.map((g) => (
-    <option key={g.id} value={g.id}>
-      {g.name}
-    </option>
-  ));
-  const button = (label) => (
+
+  // =========================================================================
+  // Handler Aksi Formulir dan Pembuka Modal
+  // =========================================================================
+
+  function tanganiSubmitForm(e) {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    const payload = {
+      ...Object.fromEntries(formData),
+      action: modal,
+      groups: formData.getAll("groups"),
+      target,
+      group: groupId,
+      course: kontenAktif?.course ?? courseId,
+      work: workId,
+      type: kind,
+    };
+
+    if (payload.due) {
+      payload.due = new Date(`${payload.due}:00+07:00`).toISOString();
+    }
+
+    void kirimPermintaan(role, student, payload);
+  }
+
+  function bukaPenilaian(jawabanItem) {
+    setWork(jawabanItem.work);
+    setTarget(jawabanItem.student);
+    bukaModal("nilai");
+  }
+
+  function bukaDetailKonten(kontenItem) {
+    setWork(kontenItem.id);
+    bukaModal("baca");
+  }
+
+  function bukaFormPosting() {
+    setWork("");
+    setKind("Materi");
+    bukaModal("posting");
+  }
+
+  function bukaOpsiKelas(kelasItem) {
+    setWork("");
+    setTarget(kelasItem.id);
+    bukaModal("opsi");
+  }
+
+  // =========================================================================
+  // Helper Render Bagian Berulang
+  // =========================================================================
+
+  const tampilkanKosong = (teks) => <p className="empty">{teks}</p>;
+
+  const tombolSimpan = (label) => (
     <button className="primary" type="submit" disabled={busy}>
       {busy ? "Menyimpan…" : label}
     </button>
   );
-  function rows(items) {
-    return items.length
-      ? items.map((w) => {
-          const sent = s.answers.filter((a) => a.work === w.id);
-          return (
-            <button className="entry" key={w.id} onClick={() => task(w)}>
-              <FileText />
-              <div>
-                <small>
-                  {w.type} {!current && " · " + course(w.course).name + " · " + groupName(course(w.course))}
-                </small>
-                <h3>{w.title}</h3>
-                {w.due && <small>Batas {date(w.due)}</small>}
-              </div>
-              {isTask(w) && (
-                <small className="end">
-                  {teacher
-                    ? sent.length + " jawaban"
-                    : sent.length
-                      ? "Terkirim"
-                      : w.due && Date.parse(w.due) <= Date.now()
-                        ? "Ditutup"
-                        : "Belum dikirim"}
-                </small>
-              )}
-            </button>
-          );
-        })
-      : empty("Belum ada konten di bagian ini.");
+
+  const daftarOpsiRombel = s.groups.map((rombel) => (
+    <option key={rombel.id} value={rombel.id}>
+      {rombel.name}
+    </option>
+  ));
+
+  function renderDaftarKonten(daftarItem) {
+    if (daftarItem.length === 0) {
+      return tampilkanKosong("Belum ada konten di bagian ini.");
+    }
+
+    return daftarItem.map((item) => {
+      const jawabanKonten = s.answers.filter((a) => a.work === item.id);
+      const kelasInduk = cariKelas(item.course);
+
+      return (
+        <button className="entry" key={item.id} onClick={() => bukaDetailKonten(item)}>
+          <FileText />
+          <div>
+            <small>
+              {item.type}
+              {!kelasAktif && ` · ${kelasInduk.name} · ${namaRombelKelas(kelasInduk)}`}
+            </small>
+            <h3>{item.title}</h3>
+            {item.due && <small>Batas {formatWaktuWib(item.due)}</small>}
+          </div>
+          {adalahTugasAtauUjian(item) && (
+            <small className="end">{labelStatusKonten(item, jawabanKonten, adalahGuru)}</small>
+          )}
+        </button>
+      );
+    });
   }
-  const students = (id) => (
-    <section className="panel">
-      {groupOf(s, id).students.map((n) => (
-        <div className="entry" key={n}>
-          <GraduationCap />
-          {n}
-        </div>
-      ))}
-      {!groupOf(s, id).students.length && empty("Belum ada siswa di rombel ini.")}
-    </section>
-  );
+
+  function renderDaftarSiswaRombel(idRombel) {
+    const daftarSiswa = groupOf(s, idRombel).students;
+    return (
+      <section className="panel">
+        {daftarSiswa.map((namaSiswa) => (
+          <div className="entry" key={namaSiswa}>
+            <GraduationCap />
+            {namaSiswa}
+          </div>
+        ))}
+        {daftarSiswa.length === 0 && tampilkanKosong("Belum ada siswa di rombel ini.")}
+      </section>
+    );
+  }
+
+  function pesanKelasKosong() {
+    if (query || filter) {
+      return "Kelas tidak ditemukan. Coba kata kunci atau rombel lain.";
+    }
+    if (page === "Arsip kelas") {
+      return "Belum ada kelas yang diarsipkan.";
+    }
+    return "Belum ada kelas aktif untuk rombel ini.";
+  }
+
+  // =========================================================================
+  // Render Utama Antarmuka
+  // =========================================================================
+
   return (
     <>
       {role === "Yayasan" ? (
         <DashboardYayasan
           mode="integrasi"
-          namaPengguna={name}
+          namaPengguna={namaTampil}
           peran={role}
           demo={data.demo}
-          onGantiAkun={() => open("profil")}
-          onBukaInfo={() => open("info")}
+          onGantiAkun={() => bukaModal("profil")}
+          onBukaInfo={() => bukaModal("info")}
         />
       ) : (
         <>
-      {drawer && <button className="shade" aria-label="Tutup menu" onClick={() => setDrawer(false)} />}
-      <aside className={drawer ? "show" : ""}>
-        <div className="brand">
-          <img src="./favicon.svg" alt="" width="38" />
-          SIAKAD
-        </div>
-        <small className="label">Menu utama</small>
-        {menus[role].map((p) => {
-          const Icon = icons[p];
-          return (
-            <button key={p} aria-current={page === p ? "page" : undefined} onClick={() => nav(p)}>
-              <Icon />
-              {p}
-            </button>
-          );
-        })}
-        <div className="bottom">
-          <button onClick={() => open("info")}>
-            <Info />
-            Panduan demo
-          </button>
-          {data.demo && (
-            <button onClick={() => open("profil")}>
-              <ArrowLeftRight />
-              Ganti akun demo
-            </button>
+          {/* Latar gelap saat drawer menu mobile terbuka */}
+          {drawer && (
+            <button
+              className="shade"
+              aria-label="Tutup menu"
+              onClick={() => setDrawer(false)}
+            />
           )}
-        </div>
-      </aside>
-      <header>
-        <button className="mobile" aria-label="Buka menu" onClick={() => setDrawer(true)}>
-          <Menu />
-        </button>
-        <span className="school">
-          <SchoolIcon />
-          SMK Nusantara
-        </span>
-        <button className="account" disabled={!data.demo} onClick={() => open("profil")}>
-          <b>
-            {name
-              .split(" ")
-              .slice(0, 2)
-              .map((n) => n[0])
-              .join("")}
-          </b>
-          <span>
-            {name}
-            <small>{role}</small>
-          </span>
-          {data.demo && <ChevronDown />}
-        </button>
-      </header>
-      <main>
-        {current && (
-          <button className="back" onClick={() => nav(page)}>
-            <ChevronLeft />
-            {page}
-          </button>
-        )}
-        <div className="row heading">
-          <div>
-            <h1>{activePage}</h1>
-            <small>
-              {current ? groupName(current) : role === "Orang tua" ? student : "Semester Ganjil 2026/2027"}
-            </small>
-          </div>
-          {pupil && !current && page === "Kelas saya" && (
-            <button className="primary" onClick={() => open("gabung")}>
-              <Plus />
-              Gabung kelas
-            </button>
-          )}
-          {teacher && page === "Kelas saya" && (
-            <button className="primary" onClick={current ? post : () => open("kelas")}>
-              <Plus />
-              {current ? "Tambah konten" : "Buat kelas"}
-            </button>
-          )}
-          {role === "Operator" && (
-            <button className="primary" onClick={() => open("rombel")}>
-              <Plus />
-              Buat rombel
-            </button>
-          )}
-        </div>
-        {role === "Orang tua" && <p className="hint">Akun wali ini hanya terhubung ke {student}.</p>}
-        {role === "Super admin" && page === "Ringkasan" && (
-          <div className="panel system">
-            <h3>Status sistem</h3>
-            <p>
-              Versi 0.3.0 · MariaDB · {data.demo ? "Simulasi sekolah" : "Akun sekolah"} · Revisi data {data.revision}
-            </p>
-            <small>
-              Periksa kelas kosong, undangan aktif, dan riwayat perubahan melalui Log aktivitas. Kode undangan
-              tidak ditampilkan di sini.
-            </small>
-          </div>
-        )}
-        {!modal && error && <p role="alert">{error}</p>}
-        {roomPage && !current && (
-          <>
-            <div className="tools">
-              <label className="search">
-                <Search />
-                <input
-                  type="search"
-                  aria-label="Cari kelas"
-                  placeholder="Cari kelas..."
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-              <select aria-label="Filter rombel" value={filter} onChange={(e) => setFilter(e.target.value)}>
-                <option value="">Semua rombel</option>
-                {groupList}
-                {s.courses.some((c) => !c.group) && <option value="mandiri">Kelas mandiri</option>}
-              </select>
-              <div className="switch">
-                <button aria-label="Tampilan kisi" aria-pressed={!list} onClick={() => setList(false)}>
-                  <LayoutGrid />
-                </button>
-                <button aria-label="Tampilan daftar" aria-pressed={list} onClick={() => setList(true)}>
-                  <List />
-                </button>
-              </div>
+
+          {/* Sidebar navigasi kiri */}
+          <aside className={drawer ? "show" : ""}>
+            <div className="brand">
+              <img src="./favicon.svg" alt="" width="38" />
+              SIAKAD
             </div>
-            <div className={list ? "stack" : "cards"}>
-              {matching.map((c) => (
-                <article key={c.id}>
-                  <button className="card" onClick={() => nav(page, c.id)}>
-                    <Cover art={c.art} />
-                    <div className="subject">
-                      <h3>{c.name}</h3>
-                      <small>{groupName(c)}</small>
-                    </div>
-                    <div className="meta">
-                      {teacher && (
-                        <span>
-                          <Users />
-                          {members(s, c).length} siswa
-                        </span>
-                      )}
-                      <span>
-                        <NotebookPen />
-                        {s.works.filter((w) => w.course === c.id && w.type === "Tugas").length} tugas
-                      </span>
-                      {pupil && (
-                        <span>
-                          <FileText />
-                          {s.works.filter((w) => w.course === c.id && w.type === "Ujian").length} ujian
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                  {teacher && (
-                    <button className="more" aria-label={"Opsi " + c.name} onClick={() => options(c)}>
-                      <Ellipsis />
-                    </button>
-                  )}
-                </article>
-              ))}
-            </div>
-            {!matching.length &&
-              empty(
-                query || filter
-                  ? "Kelas tidak ditemukan. Coba kata kunci atau rombel lain."
-                  : page === "Arsip kelas"
-                    ? "Belum ada kelas yang diarsipkan."
-                    : "Belum ada kelas aktif untuk rombel ini.",
-              )}
-          </>
-        )}
-        {current && (
-          <>
-            {teacher && !current.archived && tab !== "Siswa" && (
-              <button className="outline manage" onClick={() => setTab("Siswa")}>
-                <Users />
-                Kelola siswa &amp; undangan
-              </button>
-            )}
-            <div className="tabs">
-              {["Semua", ...types, ...(teacher ? ["Siswa"] : [])].map((t) => (
-                <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
-                  {t}
-                </button>
-              ))}
-            </div>
-            {tab === "Siswa" ? (
-              <Daftar s={s} c={current} open={open} />
-            ) : (
-              <section className="panel">
-                {rows(jobs.filter((w) => tab === "Semua" || w.type === tab))}
-              </section>
-            )}
-          </>
-        )}
-        {page === "Tugas & ujian" && <section className="panel">{rows(jobs)}</section>}
-        {["Penilaian", "Nilai"].includes(page) && (
-          <section className="panel">
-            {grades.map((a) => {
-              const w = s.works.find((w) => w.id === a.work);
+
+            <small className="label">Menu utama</small>
+            {MENU_PER_PERAN[role].map((namaMenu) => {
+              const Ikon = IKON_MENU[namaMenu];
               return (
-                <div className="entry" key={a.work + a.student}>
-                  <div>
-                    <small>
-                      {course(w.course).name} · {w.type}
-                    </small>
-                    <h3>
-                      {teacher ? a.student + " — " : ""}
-                      {w.title}
-                    </h3>
-                    {a.note && <p>{a.note}</p>}
-                  </div>
-                  <strong className="end">{a.grade === null ? "Belum dinilai" : a.grade + "/100"}</strong>
-                  {teacher && (
-                    <button className="outline" onClick={() => grade(a)}>
-                      {a.grade === null ? "Nilai" : "Ubah"}
-                    </button>
-                  )}
-                </div>
+                <button
+                  key={namaMenu}
+                  aria-current={page === namaMenu ? "page" : undefined}
+                  onClick={() => pindahHalaman(namaMenu)}
+                >
+                  <Ikon />
+                  {namaMenu}
+                </button>
               );
             })}
-            {!grades.length && empty("Belum ada " + (teacher ? "jawaban." : "nilai."))}
-          </section>
-        )}
-        {page === "Pembayaran" && (
-          <section className="panel">
-            {s.payments
-              .slice()
-              .reverse()
-              .map((p) => (
-                <div className="entry" key={p.title}>
-                  <div>
-                    <h3>{p.title}</h3>
-                    <small>Lunas · {p.date}</small>
-                  </div>
-                  <strong className="end">Rp{p.amount.toLocaleString("id-ID")}</strong>
-                </div>
-              ))}
-            {!s.payments.length && empty("Belum ada riwayat pembayaran.")}
-          </section>
-        )}
-        {page === "Data rombel" && (
-          <>
-            {s.groups.map((g) => (
-              <details key={g.id}>
-                <summary>
-                  {g.name} · {g.students.length} siswa
-                </summary>
+
+            <div className="bottom">
+              <button onClick={() => bukaModal("info")}>
+                <Info />
+                Panduan demo
+              </button>
+              {data.demo && (
+                <button onClick={() => bukaModal("profil")}>
+                  <ArrowLeftRight />
+                  Ganti akun demo
+                </button>
+              )}
+            </div>
+          </aside>
+
+          {/* Header atas */}
+          <header>
+            <button className="mobile" aria-label="Buka menu" onClick={() => setDrawer(true)}>
+              <Menu />
+            </button>
+
+            <span className="school">
+              <SchoolIcon />
+              SMK Nusantara
+            </span>
+
+            <button className="account" disabled={!data.demo} onClick={() => bukaModal("profil")}>
+              <b>{ambilInisialNama(namaTampil)}</b>
+              <span>
+                {namaTampil}
+                <small>{role}</small>
+              </span>
+              {data.demo && <ChevronDown />}
+            </button>
+          </header>
+
+          {/* Area konten utama */}
+          <main>
+            {kelasAktif && (
+              <button className="back" onClick={() => pindahHalaman(page)}>
+                <ChevronLeft />
+                {page}
+              </button>
+            )}
+
+            <div className="row heading">
+              <div>
+                <h1>{judulHalamanAktif}</h1>
+                <small>
+                  {kelasAktif
+                    ? namaRombelKelas(kelasAktif)
+                    : role === "Orang tua"
+                      ? student
+                      : "Semester Ganjil 2026/2027"}
+                </small>
+              </div>
+
+              {adalahSiswa && !kelasAktif && page === "Kelas saya" && (
+                <button className="primary" onClick={() => bukaModal("gabung")}>
+                  <Plus />
+                  Gabung kelas
+                </button>
+              )}
+
+              {adalahGuru && page === "Kelas saya" && (
                 <button
-                  className="outline"
-                  onClick={() => {
-                    setGroup(g.id);
-                    open("siswa");
-                  }}
+                  className="primary"
+                  onClick={kelasAktif ? bukaFormPosting : () => bukaModal("kelas")}
                 >
                   <Plus />
-                  Tambah siswa
+                  {kelasAktif ? "Tambah konten" : "Buat kelas"}
                 </button>
-                {students(g.id)}
-              </details>
-            ))}
-          </>
-        )}
-        {page === "Ringkasan" && (
-          <section className="panel">
-            {Object.entries(stats).map(([k, v]) => (
-              <div className="entry" key={k}>
-                {k}
-                <strong className="end">{v}</strong>
+              )}
+
+              {role === "Operator" && (
+                <button className="primary" onClick={() => bukaModal("rombel")}>
+                  <Plus />
+                  Buat rombel
+                </button>
+              )}
+            </div>
+
+            {role === "Orang tua" && (
+              <p className="hint">Akun wali ini hanya terhubung ke {student}.</p>
+            )}
+
+            {role === "Super admin" && page === "Ringkasan" && (
+              <div className="panel system">
+                <h3>Status sistem</h3>
+                <p>
+                  Versi 0.3.0 · MariaDB · {data.demo ? "Simulasi sekolah" : "Akun sekolah"} ·
+                  Revisi data {data.revision}
+                </p>
+                <small>
+                  Periksa kelas kosong, undangan aktif, dan riwayat perubahan melalui Log aktivitas.
+                  Kode undangan tidak ditampilkan di sini.
+                </small>
               </div>
-            ))}
-          </section>
-        )}
-        {page === "Log aktivitas" && (
-          <section className="panel">
-            {s.logs.map((l, i) => (
-              <div className="entry" key={i}>
-                <History />
-                <div>
-                  {l.action}
-                  <small>
-                    {l.role} · {date(l.time)}
-                  </small>
+            )}
+
+            {!modal && error && <p role="alert">{error}</p>}
+
+            {/* Halaman Daftar Kelas / Arsip Kelas */}
+            {halamanDaftarKelas && !kelasAktif && (
+              <>
+                <div className="tools">
+                  <label className="search">
+                    <Search />
+                    <input
+                      type="search"
+                      aria-label="Cari kelas"
+                      placeholder="Cari kelas..."
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                  </label>
+
+                  <select
+                    aria-label="Filter rombel"
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                  >
+                    <option value="">Semua rombel</option>
+                    {daftarOpsiRombel}
+                    {s.courses.some((item) => !item.group) && (
+                      <option value="mandiri">Kelas mandiri</option>
+                    )}
+                  </select>
+
+                  <div className="switch">
+                    <button
+                      aria-label="Tampilan kisi"
+                      aria-pressed={!list}
+                      onClick={() => setList(false)}
+                    >
+                      <LayoutGrid />
+                    </button>
+                    <button
+                      aria-label="Tampilan daftar"
+                      aria-pressed={list}
+                      onClick={() => setList(true)}
+                    >
+                      <List />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
-            {!s.logs.length && empty("Aktivitas akan muncul setelah ada perubahan.")}
-          </section>
-        )}
-      </main>
-      {toast && (
-        <div className="toast" role="status">
-          <Check />
-          {toast}
-        </div>
-      )}
+
+                <div className={list ? "stack" : "cards"}>
+                  {kelasCocok.map((item) => {
+                    const jumlahTugas = s.works.filter(
+                      (w) => w.course === item.id && w.type === "Tugas",
+                    ).length;
+                    const jumlahUjian = s.works.filter(
+                      (w) => w.course === item.id && w.type === "Ujian",
+                    ).length;
+
+                    return (
+                      <article key={item.id}>
+                        <button className="card" onClick={() => pindahHalaman(page, item.id)}>
+                          <Cover art={item.art} />
+                          <div className="subject">
+                            <h3>{item.name}</h3>
+                            <small>{namaRombelKelas(item)}</small>
+                          </div>
+                          <div className="meta">
+                            {adalahGuru && (
+                              <span>
+                                <Users />
+                                {members(s, item).length} siswa
+                              </span>
+                            )}
+                            <span>
+                              <NotebookPen />
+                              {jumlahTugas} tugas
+                            </span>
+                            {adalahSiswa && (
+                              <span>
+                                <FileText />
+                                {jumlahUjian} ujian
+                              </span>
+                            )}
+                          </div>
+                        </button>
+
+                        {adalahGuru && (
+                          <button
+                            className="more"
+                            aria-label={`Opsi ${item.name}`}
+                            onClick={() => bukaOpsiKelas(item)}
+                          >
+                            <Ellipsis />
+                          </button>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+
+                {kelasCocok.length === 0 && tampilkanKosong(pesanKelasKosong())}
+              </>
+            )}
+
+            {/* Halaman Detail Satu Kelas */}
+            {kelasAktif && (
+              <>
+                {adalahGuru && !kelasAktif.archived && tab !== "Siswa" && (
+                  <button className="outline manage" onClick={() => setTab("Siswa")}>
+                    <Users />
+                    Kelola siswa &amp; undangan
+                  </button>
+                )}
+
+                <div className="tabs">
+                  {["Semua", ...types, ...(adalahGuru ? ["Siswa"] : [])].map((namaTab) => (
+                    <button
+                      key={namaTab}
+                      aria-pressed={tab === namaTab}
+                      onClick={() => setTab(namaTab)}
+                    >
+                      {namaTab}
+                    </button>
+                  ))}
+                </div>
+
+                {tab === "Siswa" ? (
+                  <Daftar s={s} c={kelasAktif} open={bukaModal} />
+                ) : (
+                  <section className="panel">
+                    {renderDaftarKonten(
+                      daftarKonten.filter((w) => tab === "Semua" || w.type === tab),
+                    )}
+                  </section>
+                )}
+              </>
+            )}
+
+            {/* Halaman Tugas & Ujian */}
+            {page === "Tugas & ujian" && (
+              <section className="panel">{renderDaftarKonten(daftarKonten)}</section>
+            )}
+
+            {/* Halaman Penilaian (Guru) dan Nilai (Siswa / Orang tua) */}
+            {["Penilaian", "Nilai"].includes(page) && (
+              <section className="panel">
+                {daftarNilai.map((item) => {
+                  const kontenTerkait = s.works.find((w) => w.id === item.work);
+                  return (
+                    <div className="entry" key={item.work + item.student}>
+                      <div>
+                        <small>
+                          {cariKelas(kontenTerkait.course).name} · {kontenTerkait.type}
+                        </small>
+                        <h3>
+                          {adalahGuru ? `${item.student} — ` : ""}
+                          {kontenTerkait.title}
+                        </h3>
+                        {item.note && <p>{item.note}</p>}
+                      </div>
+
+                      <strong className="end">
+                        {item.grade === null ? "Belum dinilai" : `${item.grade}/100`}
+                      </strong>
+
+                      {adalahGuru && (
+                        <button className="outline" onClick={() => bukaPenilaian(item)}>
+                          {item.grade === null ? "Nilai" : "Ubah"}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {daftarNilai.length === 0 &&
+                  tampilkanKosong(`Belum ada ${adalahGuru ? "jawaban." : "nilai."}`)}
+              </section>
+            )}
+
+            {/* Halaman Riwayat Pembayaran (Orang tua) */}
+            {page === "Pembayaran" && (
+              <section className="panel">
+                {s.payments
+                  .slice()
+                  .reverse()
+                  .map((bayar) => (
+                    <div className="entry" key={bayar.title}>
+                      <div>
+                        <h3>{bayar.title}</h3>
+                        <small>Lunas · {bayar.date}</small>
+                      </div>
+                      <strong className="end">Rp{bayar.amount.toLocaleString("id-ID")}</strong>
+                    </div>
+                  ))}
+                {s.payments.length === 0 && tampilkanKosong("Belum ada riwayat pembayaran.")}
+              </section>
+            )}
+
+            {/* Halaman Data Rombel (Operator) */}
+            {page === "Data rombel" && (
+              <>
+                {s.groups.map((rombel) => (
+                  <details key={rombel.id}>
+                    <summary>
+                      {rombel.name} · {rombel.students.length} siswa
+                    </summary>
+                    <button
+                      className="outline"
+                      onClick={() => {
+                        setGroup(rombel.id);
+                        bukaModal("siswa");
+                      }}
+                    >
+                      <Plus />
+                      Tambah siswa
+                    </button>
+                    {renderDaftarSiswaRombel(rombel.id)}
+                  </details>
+                ))}
+              </>
+            )}
+
+            {/* Halaman Ringkasan (Kepala sekolah & Super admin) */}
+            {page === "Ringkasan" && (
+              <section className="panel">
+                {Object.entries(stats).map(([label, nilai]) => (
+                  <div className="entry" key={label}>
+                    {label}
+                    <strong className="end">{nilai}</strong>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {/* Halaman Log Aktivitas (Super admin) */}
+            {page === "Log aktivitas" && (
+              <section className="panel">
+                {s.logs.map((log, indeks) => (
+                  <div className="entry" key={indeks}>
+                    <History />
+                    <div>
+                      {log.action}
+                      <small>
+                        {log.role} · {formatWaktuWib(log.time)}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+                {s.logs.length === 0 &&
+                  tampilkanKosong("Aktivitas akan muncul setelah ada perubahan.")}
+              </section>
+            )}
+          </main>
+
+          {/* Notifikasi singkat di bagian bawah layar */}
+          {toast && (
+            <div className="toast" role="status">
+              <Check />
+              {toast}
+            </div>
+          )}
         </>
       )}
+
+      {/* Dialog Modal Bersama (dipakai lintas peran, termasuk tombol ganti akun dari Dashboard Yayasan) */}
       {modal && (
-        <Modal title={titles[modal]} close={() => open()}>
-          {modal === "gabung" && pupil && <Gabung send={send} busy={busy} />}
-          {modal === "tambah" && current && teacher && <Tambah s={s} c={current} send={send} busy={busy} />}
-          {modal === "undang" && current && teacher && (
-            <Undang c={current} send={send} busy={busy} offset={offset} />
+        <Modal title={judulModalMap[modal]} close={() => bukaModal()}>
+          {modal === "gabung" && adalahSiswa && <Gabung send={kirimAksi} busy={busy} />}
+
+          {modal === "tambah" && kelasAktif && adalahGuru && (
+            <Tambah s={s} c={kelasAktif} send={kirimAksi} busy={busy} />
           )}
+
+          {modal === "undang" && kelasAktif && adalahGuru && (
+            <Undang c={kelasAktif} send={kirimAksi} busy={busy} offset={offset} />
+          )}
+
           {modal === "profil" && data.demo && (
             <>
               <p>Coba peran lain di sekolah simulasi. Gunakan data fiktif saja.</p>
-              {pupil && (
+
+              {adalahSiswa && (
                 <label>
                   Siswa yang ditampilkan
-                  <select value={student} onChange={(e) => request(role, e.target.value)}>
-                    {people.map((p) => (
-                      <option key={p.name} value={p.name}>
-                        {p.name} · {p.group}
+                  <select
+                    value={student}
+                    onChange={(e) => kirimPermintaan(role, e.target.value)}
+                  >
+                    {people.map((siswaItem) => (
+                      <option key={siswaItem.name} value={siswaItem.name}>
+                        {siswaItem.name} · {siswaItem.group}
                       </option>
                     ))}
                   </select>
                 </label>
               )}
-              {roles.map((r) => (
-                <button className="entry" key={r} disabled={busy} onClick={() => request(r, student)}>
-                  {r}
-                  {r === role && <Check className="end" />}
+
+              {roles.map((namaPeran) => (
+                <button
+                  className="entry"
+                  key={namaPeran}
+                  disabled={busy}
+                  onClick={() => kirimPermintaan(namaPeran, student)}
+                >
+                  {namaPeran}
+                  {namaPeran === role && <Check className="end" />}
                 </button>
               ))}
             </>
           )}
+
           {modal === "info" && (
             <>
               <p>Data sekolah ini fiktif. Setiap perubahan tersimpan di MariaDB lokal.</p>
               <ol>
                 <li>Di akun Guru, pilih Buat kelas. Pilih rombel atau buat kelas mandiri.</li>
                 <li>
-                  Buka kelas, lalu pilih Tambah konten untuk membagikan materi, kisi-kisi, tugas, atau ujian.
+                  Buka kelas, lalu pilih Tambah konten untuk membagikan materi, kisi-kisi, tugas,
+                  atau ujian.
                 </li>
                 <li>
-                  Di tab Siswa, tambahkan anggota langsung atau buat Kode &amp; QR. Ganti akun ke Siswa, pilih
-                  Gabung kelas lalu masukkan kode sebelum waktu habis.
+                  Di tab Siswa, tambahkan anggota langsung atau buat Kode &amp; QR. Ganti akun ke
+                  Siswa, pilih Gabung kelas lalu masukkan kode sebelum waktu habis.
                 </li>
                 <li>Kirim jawaban, lalu kembali ke Guru dan buka Penilaian.</li>
                 <li>
-                  Akun Orang tua mengikuti relasi wali di database. Pemilihan profil siswa tidak mengubah
-                  hubungan wali.
+                  Akun Orang tua mengikuti relasi wali di database. Pemilihan profil siswa tidak
+                  mengubah hubungan wali.
                 </li>
               </ol>
               <p>
-                Operator mengelola rombel. Kepala sekolah dan Yayasan melihat ringkasan. Super admin dapat
-                melihat log aktivitas.
+                Operator mengelola rombel. Kepala sekolah dan Yayasan melihat ringkasan. Super admin
+                dapat melihat log aktivitas.
               </p>
             </>
           )}
+
           {modal === "opsi" && (
             <>
-              <p>{groupName(selected)}</p>
-              <button className="entry" onClick={() => nav(page, target)}>
+              <p>{namaRombelKelas(kelasDipilih)}</p>
+              <button className="entry" onClick={() => pindahHalaman(page, target)}>
                 <BookOpen />
                 Buka kelas
               </button>
-              <button className="entry" onClick={() => open("arsip")}>
+              <button className="entry" onClick={() => bukaModal("arsip")}>
                 <Archive />
-                {selected.archived ? "Pulihkan" : "Arsipkan"} kelas
+                {kelasDipilih.archived ? "Pulihkan" : "Arsipkan"} kelas
               </button>
             </>
           )}
+
           {modal === "arsip" && (
             <>
               <p>
-                {selected.name} · {groupName(selected)}
+                {kelasDipilih.name} · {namaRombelKelas(kelasDipilih)}
               </p>
               <p>
-                {selected.archived
+                {kelasDipilih.archived
                   ? "Siswa bisa mengakses kelas ini lagi."
                   : "Kelas akan disembunyikan dari siswa. Konten dan nilai tetap tersimpan."}
               </p>
               <button
                 className="primary"
                 disabled={busy}
-                onClick={() => request(role, student, { action: "arsip", course: target })}
+                onClick={() => kirimPermintaan(role, student, { action: "arsip", course: target })}
               >
-                {selected.archived ? "Pulihkan" : "Arsipkan"}
+                {kelasDipilih.archived ? "Pulihkan" : "Arsipkan"}
               </button>
             </>
           )}
+
           {modal === "kelas" && (
-            <form onSubmit={submit}>
+            <form onSubmit={tanganiSubmitForm}>
               <label>
                 Nama kelas
-                <input required name="name" maxLength={60} placeholder="Contoh: Pemrograman Mobile" />
+                <input
+                  required
+                  name="name"
+                  maxLength={60}
+                  placeholder="Contoh: Pemrograman Mobile"
+                />
               </label>
+
               <label>
                 Keanggotaan
                 <select name="mode" value={mode} onChange={(e) => setMode(e.target.value)}>
@@ -704,82 +1007,93 @@ export default function App() {
                   <option value="mandiri">Mandiri · undang siswa sendiri</option>
                 </select>
               </label>
+
               {mode === "rombel" ? (
                 <fieldset>
                   <legend>Pilih rombel</legend>
                   <small>Setiap rombel mendapat kelas terpisah. Siswa otomatis tergabung.</small>
-                  {s.groups.map((g) => (
-                    <label className="choice" key={g.id}>
-                      <input type="checkbox" name="groups" value={g.id} />
-                      {g.name}
-                      <small className="end">{g.students.length} siswa</small>
+                  {s.groups.map((rombel) => (
+                    <label className="choice" key={rombel.id}>
+                      <input type="checkbox" name="groups" value={rombel.id} />
+                      {rombel.name}
+                      <small className="end">{rombel.students.length} siswa</small>
                     </label>
                   ))}
                 </fieldset>
               ) : (
                 <small>
-                  Kelas dimulai tanpa siswa. Buka tab Siswa untuk menambah anggota atau membagikan kode dan
-                  QR.
+                  Kelas dimulai tanpa siswa. Buka tab Siswa untuk menambah anggota atau membagikan
+                  kode dan QR.
                 </small>
               )}
-              {button("Buat kelas")}
+
+              {tombolSimpan("Buat kelas")}
             </form>
           )}
+
           {["rombel", "siswa"].includes(modal) && (
-            <form onSubmit={submit}>
+            <form onSubmit={tanganiSubmitForm}>
               <label>
-                {modal === "siswa" ? "Nama siswa fiktif di " + group.name : "Nama rombel"}
+                {modal === "siswa" ? `Nama siswa fiktif di ${rombelDipilih.name}` : "Nama rombel"}
                 <input name="name" required maxLength={modal === "siswa" ? 50 : 35} />
               </label>
-              {button("Simpan")}
+              {tombolSimpan("Simpan")}
             </form>
           )}
+
           {modal === "posting" && (
-            <form onSubmit={submit}>
+            <form onSubmit={tanganiSubmitForm}>
               <label>
                 Jenis konten
                 <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                  {types.map((t) => (
-                    <option key={t}>{t}</option>
+                  {types.map((jenisKonten) => (
+                    <option key={jenisKonten}>{jenisKonten}</option>
                   ))}
                 </select>
               </label>
+
               <label>
                 Judul
                 <input name="title" required maxLength={80} />
               </label>
+
               <label>
                 {["Ujian", "Tugas"].includes(kind) ? "Soal atau instruksi" : "Isi"}
                 <textarea required name="body" maxLength={5000} />
               </label>
+
               {["Ujian", "Tugas"].includes(kind) && (
                 <label>
                   Batas waktu (WIB, opsional)
                   <input type="datetime-local" name="due" />
                 </label>
               )}
-              {button("Terbitkan")}
+
+              {tombolSimpan("Terbitkan")}
             </form>
           )}
-          {modal === "baca" && work && (
+
+          {modal === "baca" && kontenAktif && (
             <>
               <small>
-                {course(work.course).name} · {work.type}
+                {cariKelas(kontenAktif.course).name} · {kontenAktif.type}
               </small>
-              <p>{work.body}</p>
-              {work.due && <small>Batas {date(work.due)}</small>}
-              {isTask(work) && teacher && (
+              <p>{kontenAktif.body}</p>
+              {kontenAktif.due && <small>Batas {formatWaktuWib(kontenAktif.due)}</small>}
+
+              {/* Daftar jawaban siswa yang terlihat oleh Guru */}
+              {adalahTugasAtauUjian(kontenAktif) && adalahGuru && (
                 <>
                   <h3>Jawaban siswa</h3>
-                  {!s.answers.some((a) => a.work === work.id) && <p>Belum ada jawaban.</p>}
+                  {!s.answers.some((a) => a.work === kontenAktif.id) && <p>Belum ada jawaban.</p>}
                   {s.answers
-                    .filter((a) => a.work === work.id)
+                    .filter((a) => a.work === kontenAktif.id)
                     .map((a) => (
                       <button
-                        disabled={course(work.course).archived}
+                        disabled={cariKelas(kontenAktif.course).archived}
                         className="entry"
                         key={a.student}
-                        onClick={() => grade(a)}
+                        onClick={() => bukaPenilaian(a)}
                       >
                         {a.student}
                         <strong className="end">{a.grade ?? "Beri nilai"}</strong>
@@ -787,27 +1101,31 @@ export default function App() {
                     ))}
                 </>
               )}
-              {isTask(work) &&
-                pupil &&
-                (answer ? (
+
+              {/* Status jawaban atau formulir pengumpulan untuk Siswa */}
+              {adalahTugasAtauUjian(kontenAktif) &&
+                adalahSiswa &&
+                (jawabanAktif ? (
                   <>
                     <h3>Jawaban terkirim</h3>
-                    <p>{answer.answer}</p>
+                    <p>{jawabanAktif.answer}</p>
                     <strong>
-                      {answer.grade === null ? "Menunggu penilaian" : "Nilai " + answer.grade + "/100"}
+                      {jawabanAktif.grade === null
+                        ? "Menunggu penilaian"
+                        : `Nilai ${jawabanAktif.grade}/100`}
                     </strong>
-                    <p>{answer.note}</p>
+                    <p>{jawabanAktif.note}</p>
                   </>
-                ) : work.due && Date.parse(work.due) <= Date.now() ? (
+                ) : kontenAktif.due && Date.parse(kontenAktif.due) <= Date.now() ? (
                   <p>Batas waktu sudah lewat.</p>
                 ) : (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void request(role, student, {
+                      void kirimPermintaan(role, student, {
                         action: "jawab",
-                        course: work.course,
-                        work: work.id,
+                        course: kontenAktif.course,
+                        work: kontenAktif.id,
                         answer: new FormData(e.currentTarget).get("answer"),
                       });
                     }}
@@ -817,19 +1135,21 @@ export default function App() {
                       <textarea name="answer" maxLength={5000} required />
                     </label>
                     <small>Jawaban hanya bisa dikirim sekali.</small>
-                    {button("Kirim jawaban")}
+                    {tombolSimpan("Kirim jawaban")}
                   </form>
                 ))}
             </>
           )}
-          {modal === "nilai" && answer && work && (
-            <form onSubmit={submit}>
+
+          {modal === "nilai" && jawabanAktif && kontenAktif && (
+            <form onSubmit={tanganiSubmitForm}>
               <strong>
-                {target} · {work.title}
+                {target} · {kontenAktif.title}
               </strong>
-              <p>{work.body}</p>
+              <p>{kontenAktif.body}</p>
               <div>
-                Jawaban siswa<p>{answer.answer}</p>
+                Jawaban siswa
+                <p>{jawabanAktif.answer}</p>
               </div>
               <label>
                 Nilai (0–100)
@@ -839,16 +1159,17 @@ export default function App() {
                   required
                   min="0"
                   max="100"
-                  defaultValue={answer.grade ?? ""}
+                  defaultValue={jawabanAktif.grade ?? ""}
                 />
               </label>
               <label>
                 Catatan (opsional)
-                <textarea name="note" maxLength={500} defaultValue={answer.note} />
+                <textarea name="note" maxLength={500} defaultValue={jawabanAktif.note} />
               </label>
-              {button("Simpan nilai")}
+              {tombolSimpan("Simpan nilai")}
             </form>
           )}
+
           {error && <p role="alert">{error}</p>}
         </Modal>
       )}

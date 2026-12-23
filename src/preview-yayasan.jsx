@@ -1,4 +1,5 @@
-// Entry React khusus untuk pratinjau lokal Yayasan (npm run preview:yayasan).
+// Titik masuk React khusus untuk pratinjau lokal Yayasan (npm run preview:yayasan).
+
 import { createRoot } from "react-dom/client";
 import DashboardYayasan from "./yayasan/DashboardYayasan.jsx";
 
