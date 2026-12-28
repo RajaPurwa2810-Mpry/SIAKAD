@@ -28,3 +28,20 @@ WHERE h.wali_id = 'wali';
 SELECT k.nama, u.kedaluwarsa AS batas_utc
 FROM undangan u JOIN kelas k ON k.id = u.kelas_id
 WHERE u.kedaluwarsa > UTC_TIMESTAMP(3) AND k.arsip = 0;
+
+-- 6. Ringkasan modul Dashboard Yayasan dari MariaDB (migrasi 002).
+SELECT id, nama, jenjang, kepala FROM yayasan_sekolah ORDER BY urutan;
+
+SELECT
+  nama_sekolah,
+  bulan,
+  saldo_awal,
+  pemasukan,
+  pengeluaran,
+  (pemasukan - pengeluaran) AS selisih_kas,
+  spp_menunggak,
+  ak_hadir,
+  ak_kesempatan_hadir
+FROM rekap_bulanan_yayasan
+WHERE tahun_ajaran = '2026/2027' AND bulan = '2026-12'
+ORDER BY nama_sekolah;

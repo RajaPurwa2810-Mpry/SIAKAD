@@ -1,5 +1,6 @@
-// Komponen visual SVG responsif tanpa ketergantungan hover, lengkap dengan
-// kesimpulan singkat otomatis, akses keyboard/tap, dan alternatif tampilan tabel.
+// Kumpulan komponen grafik SVG responsif tanpa ketergantungan hover.
+// Dilengkapi kesimpulan otomatis, dukungan keyboard/ketuk, dan tombol alternatif tampilan tabel.
+// Selaras dengan palet tenang #08665F (aksi/pemasukan), #86A5C2 (pengeluaran), dan #A53428 (defisit).
 
 import { useState } from "react";
 import { Table2, BarChart3, ArrowRight } from "lucide-react";
@@ -14,91 +15,137 @@ import {
   warnaSekolah,
 } from "./format.js";
 
-// 1. GRAFIK GARIS: Perkembangan Siswa (5 Tahun Ajaran)
+function ekstrakNilaiBulanKas(item) {
+  return {
+    pemasukan: item.lengkap ? item.pemasukan : item.subtotalPemasukan,
+    pengeluaran: item.lengkap ? item.pengeluaran : item.subtotalPengeluaran,
+    selisih: item.lengkap ? item.selisih : item.subtotalSelisih,
+  };
+}
+
+function formatLabelSelisihKas(selisih) {
+  if (!isAngka(selisih)) return "Belum tersedia";
+  const tanda = selisih > 0 ? "+" : "";
+  const status = selisih < 0 ? "Defisit" : selisih > 0 ? "Surplus" : "Seimbang";
+  return `${tanda}${formatRupiah(selisih)} (${status})`;
+}
+
+// =========================================================================
+// 1. GRAFIK GARIS: Perkembangan Jumlah Siswa (Maksimal 5 Tahun Ajaran)
+// =========================================================================
+
 export function GrafikTrenSiswa({
   tren = [],
   daftarSekolah = [],
   kesimpulan,
   modeTunggal = false,
   onBukaRincian,
+  tanpaBungkus = false,
+  lihatTabelEksternal,
 }) {
   const [modeBanding, setModeBanding] = useState(false);
-  const [lihatTabel, setLihatTabel] = useState(false);
+  const [lihatTabelLokal, setLihatTabelLokal] = useState(false);
+  const lihatTabel = typeof lihatTabelEksternal === "boolean" ? lihatTabelEksternal : lihatTabelLokal;
 
-  const tampil4Sekolah = !modeTunggal && modeBanding && daftarSekolah.length > 1;
-  const nilaiSemua = tampil4Sekolah
+  const tampilBanyakSekolah = !modeTunggal && modeBanding && daftarSekolah.length > 1;
+  const semuaNilai = tampilBanyakSekolah
     ? tren.flatMap((t) => daftarSekolah.map((s) => t.perSekolah?.[s.id]).filter(isAngka))
     : tren.map((t) => t.total).filter(isAngka);
 
-  const maks = nilaiSemua.length ? Math.max(...nilaiSemua) : 100;
-  const min = tampil4Sekolah ? 0 : Math.max(0, Math.floor((Math.min(...nilaiSemua, maks) * 0.85) / 100) * 100);
-  const batasAtas = Math.ceil((maks * 1.12) / 100) * 100 || 100;
-  const rentang = Math.max(1, batasAtas - min);
+  const nilaiMaks = semuaNilai.length ? Math.max(...semuaNilai) : 100;
+  const nilaiMin = tampilBanyakSekolah
+    ? 0
+    : Math.max(0, Math.floor((Math.min(...semuaNilai, nilaiMaks) * 0.85) / 100) * 100);
+  const batasAtas = Math.ceil((nilaiMaks * 1.12) / 100) * 100 || 100;
+  const rentang = Math.max(1, batasAtas - nilaiMin);
 
-  const W = 600;
-  const H = 250;
-  const pad = { top: 30, right: tampil4Sekolah ? 84 : 36, bottom: 38, left: 56 };
-  const innerW = W - pad.left - pad.right;
-  const innerH = H - pad.top - pad.bottom;
+  const lebarSvg = 680;
+  const tinggiSvg = 240;
+  const padding = { top: 28, right: tampilBanyakSekolah ? 96 : 36, bottom: 38, left: 56 };
+  const lebarPlot = lebarSvg - padding.left - padding.right;
+  const tinggiPlot = tinggiSvg - padding.top - padding.bottom;
 
-  const xPos = (i) => (tren.length <= 1 ? pad.left + innerW / 2 : pad.left + (i / (tren.length - 1)) * innerW);
-  const yPos = (val) => pad.top + innerH - ((val - min) / rentang) * innerH;
+  const posisiX = (indeks) =>
+    tren.length <= 1
+      ? padding.left + lebarPlot / 2
+      : padding.left + (indeks / (tren.length - 1)) * lebarPlot;
 
-  const garisGrid = [0, 0.25, 0.5, 0.75, 1].map((p) => {
-    const val = Math.round(min + rentang * p);
-    return { val, y: yPos(val) };
+  const posisiY = (nilai) => padding.top + tinggiPlot - ((nilai - nilaiMin) / rentang) * tinggiPlot;
+
+  const garisGrid = [0, 0.25, 0.5, 0.75, 1].map((proporsi) => {
+    const nilai = Math.round(nilaiMin + rentang * proporsi);
+    return { val: nilai, y: posisiY(nilai) };
   });
 
-  // Hindari label kanan bertumpuk saat mode 4 sekolah
-  const titikAkhir = tampil4Sekolah
+  const labelAkhirSekolah = tampilBanyakSekolah
     ? daftarSekolah
-        .map((s) => {
-          const last = tren.at(-1)?.perSekolah?.[s.id];
-          return { ...s, nilai: last, yAsli: isAngka(last) ? yPos(last) : 0 };
+        .map((sekolah) => {
+          const nilaiTerakhir = tren.at(-1)?.perSekolah?.[sekolah.id];
+          return {
+            ...sekolah,
+            nilai: nilaiTerakhir,
+            yAsli: isAngka(nilaiTerakhir) ? posisiY(nilaiTerakhir) : 0,
+          };
         })
-        .filter((x) => isAngka(x.nilai))
+        .filter((item) => isAngka(item.nilai))
         .sort((a, b) => a.yAsli - b.yAsli)
-        .reduce((acc, item) => {
-          const yPrev = acc.length ? acc.at(-1).yLabel : -999;
-          const yLabel = Math.max(item.yAsli, yPrev + 18);
-          acc.push({ ...item, yLabel });
-          return acc;
+        .reduce((hasil, item) => {
+          const ySebelumnya = hasil.length ? hasil.at(-1).yLabel : -999;
+          const yLabel = Math.max(item.yAsli, ySebelumnya + 18);
+          hasil.push({ ...item, yLabel });
+          return hasil;
         }, [])
     : [];
 
-  return (
-    <section className="y-panel-grafik" aria-label="Perkembangan jumlah siswa">
-      <div className="y-grafik-kepala">
-        <div>
-          <h3>Perkembangan siswa ({tren.length} tahun ajaran)</h3>
-          <p className="y-subjudul">
-            Satuan: jumlah siswa per tahun ajaran ({tren[0]?.tahunAjaran} – {tren.at(-1)?.tahunAjaran})
-          </p>
-        </div>
-        <div className="y-grafik-kontrol">
-          {!modeTunggal && daftarSekolah.length > 1 && (
+  const isi = (
+    <>
+      {!tanpaBungkus && (
+        <div className="y-grafik-kepala">
+          <div>
+            <h3>Perkembangan siswa ({tren.length} tahun ajaran)</h3>
+            <p className="y-subjudul">
+              Satuan: jumlah siswa per tahun ajaran ({tren[0]?.tahunAjaran} – {tren.at(-1)?.tahunAjaran})
+            </p>
+          </div>
+
+          <div className="y-grafik-kontrol">
+            {!modeTunggal && daftarSekolah.length > 1 && (
+              <button
+                type="button"
+                className="y-btn-pil"
+                aria-pressed={modeBanding}
+                onClick={() => setModeBanding((aktif) => !aktif)}
+              >
+                {modeBanding ? "Tampilkan total yayasan" : `Bandingkan ${daftarSekolah.length} sekolah`}
+              </button>
+            )}
             <button
               type="button"
               className="y-btn-pil"
-              aria-pressed={modeBanding}
-              onClick={() => setModeBanding((v) => !v)}
+              aria-pressed={lihatTabel}
+              onClick={() => setLihatTabelLokal((aktif) => !aktif)}
             >
-              {modeBanding ? "Tampilkan total yayasan" : "Bandingkan 4 sekolah"}
+              {lihatTabel ? <BarChart3 size={16} aria-hidden="true" /> : <Table2 size={16} aria-hidden="true" />}
+              {lihatTabel ? "Grafik" : "Tabel"}
             </button>
-          )}
+          </div>
+        </div>
+      )}
+
+      {tanpaBungkus && !modeTunggal && daftarSekolah.length > 1 && !lihatTabel && (
+        <div className="y-grafik-subkontrol">
           <button
             type="button"
             className="y-btn-pil"
-            aria-pressed={lihatTabel}
-            onClick={() => setLihatTabel((v) => !v)}
+            aria-pressed={modeBanding}
+            onClick={() => setModeBanding((aktif) => !aktif)}
           >
-            {lihatTabel ? <BarChart3 size={16} /> : <Table2 size={16} />}
-            {lihatTabel ? "Grafik" : "Tabel"}
+            {modeBanding ? "Tampilkan total yayasan" : `Bandingkan ${daftarSekolah.length} sekolah`}
           </button>
         </div>
-      </div>
+      )}
 
-      {!tren.length ? (
+      {tren.length === 0 || semuaNilai.length === 0 ? (
         <p className="y-kosong">Data riwayat siswa belum tersedia.</p>
       ) : lihatTabel ? (
         <div className="y-tabel-bungkus">
@@ -108,24 +155,24 @@ export function GrafikTrenSiswa({
                 <th>Tahun ajaran</th>
                 <th className="y-kanan">Total siswa</th>
                 {!modeTunggal &&
-                  daftarSekolah.map((s) => (
-                    <th key={s.id} className="y-kanan">
-                      {s.jenjang}
+                  daftarSekolah.map((sekolah) => (
+                    <th key={sekolah.id} className="y-kanan">
+                      {sekolah.nama}
                     </th>
                   ))}
               </tr>
             </thead>
             <tbody>
-              {tren.map((t) => (
-                <tr key={t.tahunAjaran} className={t.terpilih ? "y-baris-sorot" : ""}>
+              {tren.map((baris) => (
+                <tr key={baris.tahunAjaran} className={baris.terpilih ? "y-baris-sorot" : ""}>
                   <td>
-                    <strong>{t.tahunAjaran}</strong>
+                    <strong>{baris.tahunAjaran}</strong>
                   </td>
-                  <td className="y-kanan y-angka">{formatAngka(t.total)}</td>
+                  <td className="y-kanan y-angka">{formatAngka(baris.total)}</td>
                   {!modeTunggal &&
-                    daftarSekolah.map((s) => (
-                      <td key={s.id} className="y-kanan y-angka">
-                        {formatAngka(t.perSekolah?.[s.id])}
+                    daftarSekolah.map((sekolah) => (
+                      <td key={sekolah.id} className="y-kanan y-angka">
+                        {formatAngka(baris.perSekolah?.[sekolah.id])}
                       </td>
                     ))}
                 </tr>
@@ -137,43 +184,56 @@ export function GrafikTrenSiswa({
         <>
           <div className="y-svg-wrap">
             <svg
-              viewBox={`0 0 ${W} ${H}`}
+              viewBox={`0 0 ${lebarSvg} ${tinggiSvg}`}
               role="img"
               aria-label={`Grafik garis perkembangan siswa dari ${tren[0]?.tahunAjaran} sampai ${tren.at(-1)?.tahunAjaran}`}
             >
-              {garisGrid.map((g) => (
-                <g key={g.val}>
-                  <line x1={pad.left} x2={W - pad.right} y1={g.y} y2={g.y} stroke="#E2E8F0" strokeWidth="1" />
-                  <text x={pad.left - 8} y={g.y + 4} textAnchor="end" fontSize="11" fill="#4B5C74">
-                    {formatAngka(g.val)}
+              {garisGrid.map((garis) => (
+                <g key={garis.val}>
+                  <line
+                    x1={padding.left}
+                    x2={lebarSvg - padding.right}
+                    y1={garis.y}
+                    y2={garis.y}
+                    stroke="#D9E2E9"
+                    strokeWidth="1"
+                  />
+                  <text
+                    x={padding.left - 8}
+                    y={garis.y + 4}
+                    textAnchor="end"
+                    fontSize="11.5"
+                    fill="#506579"
+                  >
+                    {formatAngka(garis.val)}
                   </text>
                 </g>
               ))}
 
-              {!tampil4Sekolah ? (
+              {!tampilBanyakSekolah ? (
                 <>
                   <polyline
                     fill="none"
-                    stroke="#2563EB"
+                    stroke="#08665F"
                     strokeWidth="3.2"
                     strokeLinejoin="round"
                     strokeLinecap="round"
                     points={tren
-                      .map((t, i) => (isAngka(t.total) ? `${xPos(i)},${yPos(t.total)}` : ""))
+                      .map((t, i) => (isAngka(t.total) ? `${posisiX(i)},${posisiY(t.total)}` : ""))
                       .filter(Boolean)
                       .join(" ")}
                   />
                   {tren.map((t, i) => {
                     if (!isAngka(t.total)) return null;
-                    const cx = xPos(i);
-                    const cy = yPos(t.total);
+                    const cx = posisiX(i);
+                    const cy = posisiY(t.total);
                     return (
                       <g key={t.tahunAjaran}>
                         <circle
                           cx={cx}
                           cy={cy}
                           r={t.terpilih ? 6.5 : 4.8}
-                          fill={t.terpilih ? "#183153" : "#2563EB"}
+                          fill={t.terpilih ? "#162F46" : "#08665F"}
                           stroke="#FFFFFF"
                           strokeWidth="2"
                         />
@@ -183,7 +243,7 @@ export function GrafikTrenSiswa({
                           textAnchor="middle"
                           fontSize="12"
                           fontWeight={t.terpilih ? "700" : "600"}
-                          fill="#183153"
+                          fill="#162F46"
                         >
                           {formatAngka(t.total)}
                         </text>
@@ -193,33 +253,34 @@ export function GrafikTrenSiswa({
                 </>
               ) : (
                 <>
-                  {daftarSekolah.map((s) => {
-                    const warna = warnaSekolah(s.id);
-                    const pts = tren
+                  {daftarSekolah.map((sekolah) => {
+                    const warna = warnaSekolah(sekolah.id);
+                    const titikGaris = tren
                       .map((t, i) => {
-                        const v = t.perSekolah?.[s.id];
-                        return isAngka(v) ? `${xPos(i)},${yPos(v)}` : "";
+                        const nilai = t.perSekolah?.[sekolah.id];
+                        return isAngka(nilai) ? `${posisiX(i)},${posisiY(nilai)}` : "";
                       })
                       .filter(Boolean)
                       .join(" ");
+
                     return (
-                      <g key={s.id}>
+                      <g key={sekolah.id}>
                         <polyline
                           fill="none"
                           stroke={warna}
                           strokeWidth="2.6"
                           strokeLinejoin="round"
                           strokeLinecap="round"
-                          points={pts}
+                          points={titikGaris}
                         />
                         {tren.map((t, i) => {
-                          const v = t.perSekolah?.[s.id];
-                          if (!isAngka(v)) return null;
+                          const nilai = t.perSekolah?.[sekolah.id];
+                          if (!isAngka(nilai)) return null;
                           return (
                             <circle
                               key={t.tahunAjaran}
-                              cx={xPos(i)}
-                              cy={yPos(v)}
+                              cx={posisiX(i)}
+                              cy={posisiY(nilai)}
                               r={t.terpilih ? 5 : 3.5}
                               fill={warna}
                               stroke="#FFFFFF"
@@ -230,16 +291,17 @@ export function GrafikTrenSiswa({
                       </g>
                     );
                   })}
-                  {titikAkhir.map((t) => (
+
+                  {labelAkhirSekolah.map((item) => (
                     <text
-                      key={t.id}
-                      x={W - pad.right + 8}
-                      y={t.yLabel + 4}
+                      key={item.id}
+                      x={lebarSvg - padding.right + 8}
+                      y={item.yLabel + 4}
                       fontSize="11.5"
                       fontWeight="700"
-                      fill={warnaSekolah(t.id)}
+                      fill={warnaSekolah(item.id)}
                     >
-                      {t.jenjang}: {formatAngka(t.nilai)}
+                      {item.nama.split(" ")[0]}: {formatAngka(item.nilai)}
                     </text>
                   ))}
                 </>
@@ -248,12 +310,12 @@ export function GrafikTrenSiswa({
               {tren.map((t, i) => (
                 <text
                   key={t.tahunAjaran}
-                  x={xPos(i)}
-                  y={H - 12}
+                  x={posisiX(i)}
+                  y={tinggiSvg - 12}
                   textAnchor="middle"
-                  fontSize="11.5"
+                  fontSize="12"
                   fontWeight={t.terpilih ? "700" : "500"}
-                  fill={t.terpilih ? "#183153" : "#4B5C74"}
+                  fill={t.terpilih ? "#162F46" : "#506579"}
                 >
                   {t.tahunAjaran}
                 </text>
@@ -261,12 +323,12 @@ export function GrafikTrenSiswa({
             </svg>
           </div>
 
-          {tampil4Sekolah && (
+          {tampilBanyakSekolah && (
             <div className="y-legenda">
-              {daftarSekolah.map((s) => (
-                <span key={s.id} className="y-legenda-item">
-                  <i style={{ background: warnaSekolah(s.id) }} />
-                  {s.nama} ({formatAngka(tren.at(-1)?.perSekolah?.[s.id])})
+              {daftarSekolah.map((sekolah) => (
+                <span key={sekolah.id} className="y-legenda-item">
+                  <i style={{ background: warnaSekolah(sekolah.id) }} />
+                  {sekolah.nama} ({formatAngka(tren.at(-1)?.perSekolah?.[sekolah.id])})
                 </span>
               ))}
             </div>
@@ -274,129 +336,154 @@ export function GrafikTrenSiswa({
         </>
       )}
 
-      <div className="y-grafik-kaki">
-        <p className="y-kesimpulan-kecil">{kesimpulan}</p>
-        {onBukaRincian && (
-          <button type="button" className="y-btn-tautan" onClick={onBukaRincian}>
-            Rincian siswa &amp; guru <ArrowRight size={15} />
-          </button>
-        )}
-      </div>
+      {!tanpaBungkus && (
+        <div className="y-grafik-kaki">
+          <p className="y-kesimpulan-kecil">{kesimpulan}</p>
+          {onBukaRincian && (
+            <button type="button" className="y-btn-tautan" onClick={onBukaRincian}>
+              Lihat siswa &amp; guru <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+
+  if (tanpaBungkus) return isi;
+
+  return (
+    <section className="y-panel-grafik" aria-label="Perkembangan jumlah siswa">
+      {isi}
     </section>
   );
 }
 
+// =========================================================================
 // 2. DIAGRAM DONAT (Semua Sekolah) / PERBANDINGAN TAHUNAN (1 Sekolah)
+// =========================================================================
+
 export function GrafikPersebaranSiswa({ persebaran, tahunAjaran, onPilihSekolah }) {
   const [sorotId, setSorotId] = useState("");
 
   if (!persebaran) return null;
 
   if (persebaran.mode === "perbandingan-tahunan") {
-    const ini = persebaran.siswaTahunIni;
-    const lalu = persebaran.siswaTahunSebelumnya;
-    const maks = Math.max(ini || 0, lalu || 0, 1);
+    const siswaIni = persebaran.siswaTahunIni;
+    const siswaLalu = persebaran.siswaTahunSebelumnya;
+    const nilaiMaks = Math.max(siswaIni || 0, siswaLalu || 0, 1);
     const naik = isAngka(persebaran.selisih) && persebaran.selisih >= 0;
+
     return (
       <section className="y-panel-grafik" aria-label="Perbandingan siswa tahun ini dan sebelumnya">
         <div className="y-grafik-kepala">
           <div>
             <h3>Perbandingan jumlah siswa</h3>
             <p className="y-subjudul">
-              {persebaran.sekolahNama} · {persebaran.tahunSebelumnya || "Tahun lalu"} vs {persebaran.tahunIni}
+              {persebaran.sekolahNama} · {persebaran.tahunSebelumnya || "Tahun lalu"} vs{" "}
+              {persebaran.tahunIni}
             </p>
           </div>
         </div>
+
         <div className="y-banding-tahunan">
-          {persebaran.tahunSebelumnya && isAngka(lalu) ? (
+          {persebaran.tahunSebelumnya && isAngka(siswaLalu) ? (
             <div className="y-batang-yoy">
               <div className="y-batang-yoy-baris">
                 <span>{persebaran.tahunSebelumnya}</span>
-                <strong>{formatAngka(lalu)} siswa</strong>
+                <strong>{formatAngka(siswaLalu)} siswa</strong>
               </div>
               <div className="y-trek">
-                <div className="y-isi-trek y-isi-abu" style={{ width: `${(lalu / maks) * 100}%` }} />
+                <div className="y-isi-trek y-isi-abu" style={{ width: `${(siswaLalu / nilaiMaks) * 100}%` }} />
               </div>
             </div>
           ) : (
-            <p className="y-subjudul">Data tahun ajaran sebelumnya belum tersedia.</p>
+            <p className="y-subjudul">Belum ada data periode sebelumnya.</p>
           )}
+
           <div className="y-batang-yoy">
             <div className="y-batang-yoy-baris">
               <span>{persebaran.tahunIni} (terpilih)</span>
-              <strong>{formatAngka(ini)} siswa</strong>
+              <strong>{formatAngka(siswaIni)} siswa</strong>
             </div>
             <div className="y-trek">
               <div
-                className="y-isi-trek y-isi-biru"
-                style={{ width: isAngka(ini) ? `${(ini / maks) * 100}%` : "0%" }}
+                className="y-isi-trek y-isi-aksen"
+                style={{ width: isAngka(siswaIni) ? `${(siswaIni / nilaiMaks) * 100}%` : "0%" }}
               />
             </div>
           </div>
         </div>
+
         <div className="y-grafik-kaki">
           <p className="y-kesimpulan-kecil">
             {isAngka(persebaran.selisih)
               ? `Perubahan dari ${persebaran.tahunSebelumnya}: ${naik ? "+" : ""}${formatAngka(persebaran.selisih)} siswa (${naik ? "+" : ""}${formatPersen(persebaran.persen)}).`
-              : "Pembanding tahun sebelumnya belum tersedia."}
+              : "Belum ada data periode sebelumnya."}
           </p>
         </div>
       </section>
     );
   }
 
-  const items = persebaran.item || [];
-  const total = persebaran.total || 0;
-  const R = 64;
-  const keliling = 2 * Math.PI * R;
-  let akumulasi = 0;
+  const daftarItem = persebaran.item || [];
+  const totalSiswa = persebaran.total || 0;
+  const radius = 64;
+  const keliling = 2 * Math.PI * radius;
+  let akumulasiPanjang = 0;
 
   return (
     <section className="y-panel-grafik" aria-label="Persebaran siswa per sekolah">
       <div className="y-grafik-kepala">
         <div>
           <h3>Persebaran siswa</h3>
-          <p className="y-subjudul">Tahun ajaran {tahunAjaran} · Pilih sekolah di legenda untuk melihat rincian</p>
+          <p className="y-subjudul">
+            Tahun ajaran {tahunAjaran} · Pilih sekolah di legenda untuk melihat rincian
+          </p>
         </div>
       </div>
 
       <div className="y-donat-tata">
         <div className="y-donat-svg">
-          <svg viewBox="0 0 180 180" role="img" aria-label={`Total ${formatAngka(total)} siswa tersebar di 4 sekolah`}>
-            <circle cx="90" cy="90" r={R} fill="none" stroke="#E2E8F0" strokeWidth="24" />
-            {items.map((item) => {
-              const porsi = total > 0 && isAngka(item.siswa) ? item.siswa / total : 0;
-              const panjang = porsi * keliling;
-              const offset = -akumulasi;
-              akumulasi += panjang;
-              const aktif = !sorotId || sorotId === item.id;
+          <svg
+            viewBox="0 0 180 180"
+            role="img"
+            aria-label={`Total ${formatAngka(totalSiswa)} siswa tersebar di ${daftarItem.length} sekolah`}
+          >
+            <circle cx="90" cy="90" r={radius} fill="none" stroke="#D9E2E9" strokeWidth="24" />
+            {daftarItem.map((item) => {
+              const porsi = totalSiswa > 0 && isAngka(item.siswa) ? item.siswa / totalSiswa : 0;
+              const panjangBusur = porsi * keliling;
+              const offsetBusur = -akumulasiPanjang;
+              akumulasiPanjang += panjangBusur;
+
+              const sedangAktif = !sorotId || sorotId === item.id;
               return (
                 <circle
                   key={item.id}
                   cx="90"
                   cy="90"
-                  r={R}
+                  r={radius}
                   fill="none"
                   stroke={warnaSekolah(item.id)}
                   strokeWidth={sorotId === item.id ? 28 : 24}
-                  strokeDasharray={`${panjang} ${keliling}`}
-                  strokeDashoffset={offset}
+                  strokeDasharray={`${panjangBusur} ${keliling}`}
+                  strokeDashoffset={offsetBusur}
                   transform="rotate(-90 90 90)"
-                  opacity={aktif ? 1 : 0.35}
+                  opacity={sedangAktif ? 1 : 0.35}
                 />
               );
             })}
-            <text x="90" y="85" textAnchor="middle" fontSize="22" fontWeight="700" fill="#183153">
-              {formatAngka(total)}
+            <text x="90" y="85" textAnchor="middle" fontSize="22" fontWeight="700" fill="#162F46">
+              {formatAngka(totalSiswa)}
             </text>
-            <text x="90" y="105" textAnchor="middle" fontSize="12" fill="#4B5C74">
+            <text x="90" y="105" textAnchor="middle" fontSize="12" fill="#506579">
               total siswa
             </text>
           </svg>
         </div>
 
         <ul className="y-donat-legenda">
-          {items.map((item) => (
+          {daftarItem.map((item) => (
             <li key={item.id}>
               <button
                 type="button"
@@ -423,57 +510,86 @@ export function GrafikPersebaranSiswa({ persebaran, tahunAjaran, onPilihSekolah 
   );
 }
 
-// 3. DIAGRAM BATANG BERPASANGAN: Pemasukan & Pengeluaran (Sumbu Y mulai 0)
-export function GrafikKasBulanan({ seri = [], ringkasanKas, tahunAjaran, kesimpulan, onBukaRincian }) {
-  const [lihatTabel, setLihatTabel] = useState(false);
+// =========================================================================
+// 3. DIAGRAM BATANG BERPASANGAN: Pemasukan & Pengeluaran Kas (Sumbu Y = 0)
+// =========================================================================
+
+export function GrafikKasBulanan({
+  seri = [],
+  ringkasanKas,
+  tahunAjaran,
+  kesimpulan,
+  onBukaRincian,
+  tanpaBungkus = false,
+  lihatTabelEksternal,
+}) {
+  const [lihatTabelLokal, setLihatTabelLokal] = useState(false);
   const [bulanFokus, setBulanFokus] = useState("");
+  const lihatTabel = typeof lihatTabelEksternal === "boolean" ? lihatTabelEksternal : lihatTabelLokal;
 
-  const semuaNilai = seri.flatMap((b) => [
-    b.lengkap ? b.pemasukan : b.subtotalPemasukan,
-    b.lengkap ? b.pengeluaran : b.subtotalPengeluaran,
-  ]).filter(isAngka);
-  const maks = semuaNilai.length ? Math.max(...semuaNilai) : 100_000_000;
-  const batasAtas = Math.ceil(maks / 50_000_000) * 50_000_000 || 50_000_000;
+  const semuaNilai = seri
+    .flatMap((b) => {
+      const nilai = ekstrakNilaiBulanKas(b);
+      return [nilai.pemasukan, nilai.pengeluaran];
+    })
+    .filter(isAngka);
 
-  const W = 580;
-  const H = 250;
-  const pad = { top: 28, right: 20, bottom: 42, left: 66 };
-  const innerW = W - pad.left - pad.right;
-  const innerH = H - pad.top - pad.bottom;
+  const adaDataKas = semuaNilai.length > 0;
+  const nilaiMaks = adaDataKas ? Math.max(...semuaNilai) : 100_000_000;
+  const pakaiSkalaJuta = nilaiMaks >= 10_000_000;
 
-  const yPos = (val) => pad.top + innerH - (val / batasAtas) * innerH;
-  const grid = [0, 0.25, 0.5, 0.75, 1].map((p) => {
-    const val = Math.round(batasAtas * p);
-    return { val, y: yPos(val) };
+  let langkahSkala = 10_000;
+  if (nilaiMaks >= 50_000_000) langkahSkala = 50_000_000;
+  else if (nilaiMaks >= 5_000_000) langkahSkala = 1_000_000;
+  else if (nilaiMaks >= 500_000) langkahSkala = 250_000;
+  else if (nilaiMaks >= 50_000) langkahSkala = 100_000;
+
+  const batasAtas = Math.ceil(nilaiMaks / langkahSkala) * langkahSkala || langkahSkala;
+
+  const lebarSvg = 680;
+  const tinggiSvg = 235;
+  const padding = { top: 26, right: 20, bottom: 40, left: 68 };
+  const lebarPlot = lebarSvg - padding.left - padding.right;
+  const tinggiPlot = tinggiSvg - padding.top - padding.bottom;
+
+  const posisiY = (nilai) => padding.top + tinggiPlot - (nilai / batasAtas) * tinggiPlot;
+  const garisGrid = [0, 0.5, 1].map((proporsi) => {
+    const nilai = Math.round(batasAtas * proporsi);
+    return { val: nilai, y: posisiY(nilai) };
   });
 
-  const grupW = seri.length ? innerW / seri.length : innerW;
-  const barW = Math.min(26, Math.max(12, grupW * 0.28));
+  const lebarGrup = seri.length ? lebarPlot / seri.length : lebarPlot;
+  const lebarBatang = Math.min(26, Math.max(12, lebarGrup * 0.24));
 
-  const itemFokus = seri.find((b) => b.bulan === bulanFokus) || seri.find((b) => b.terpilih) || seri.at(-1);
+  const itemFokus =
+    seri.find((b) => b.bulan === bulanFokus) || seri.find((b) => b.terpilih) || seri.at(-1);
+  const nilaiFokus = itemFokus ? ekstrakNilaiBulanKas(itemFokus) : null;
 
-  return (
-    <section className="y-panel-grafik" aria-label="Pemasukan dan pengeluaran kas bulanan">
-      <div className="y-grafik-kepala">
-        <div>
-          <h3>Pemasukan &amp; pengeluaran kas</h3>
-          <p className="y-subjudul">
-            Tahun ajaran {tahunAjaran} (Juli s.d. bulan terpilih) · Satuan Rupiah, sumbu mulai dari Rp0
-          </p>
+  const isi = (
+    <>
+      {!tanpaBungkus && (
+        <div className="y-grafik-kepala">
+          <div>
+            <h3>Pemasukan &amp; pengeluaran kas</h3>
+            <p className="y-subjudul">
+              Tahun ajaran {tahunAjaran} (Juli s.d. bulan terpilih) · Satuan Rupiah, sumbu mulai Rp0
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="y-btn-pil"
+            aria-pressed={lihatTabel}
+            onClick={() => setLihatTabelLokal((aktif) => !aktif)}
+          >
+            {lihatTabel ? <BarChart3 size={16} aria-hidden="true" /> : <Table2 size={16} aria-hidden="true" />}
+            {lihatTabel ? "Grafik" : "Tabel"}
+          </button>
         </div>
-        <button
-          type="button"
-          className="y-btn-pil"
-          aria-pressed={lihatTabel}
-          onClick={() => setLihatTabel((v) => !v)}
-        >
-          {lihatTabel ? <BarChart3 size={16} /> : <Table2 size={16} />}
-          {lihatTabel ? "Grafik" : "Tabel"}
-        </button>
-      </div>
+      )}
 
-      {!seri.length ? (
-        <p className="y-kosong">Belum ada data kas bulanan pada periode ini.</p>
+      {!adaDataKas ? (
+        <p className="y-kosong">Belum ada data arus kas bulanan pada periode ini.</p>
       ) : lihatTabel ? (
         <div className="y-tabel-bungkus">
           <table className="y-tabel y-tabel-padat">
@@ -487,19 +603,25 @@ export function GrafikKasBulanan({ seri = [], ringkasanKas, tahunAjaran, kesimpu
             </thead>
             <tbody>
               {seri.map((b) => {
-                const pms = b.lengkap ? b.pemasukan : b.subtotalPemasukan;
-                const pgl = b.lengkap ? b.pengeluaran : b.subtotalPengeluaran;
-                const sls = b.lengkap ? b.selisih : b.subtotalSelisih;
+                const { pemasukan, pengeluaran, selisih } = ekstrakNilaiBulanKas(b);
                 return (
                   <tr key={b.bulan} className={b.terpilih ? "y-baris-sorot" : ""}>
                     <td>
                       <strong>{b.label}</strong>
-                      {!b.lengkap && <small>{b.tersedia}/{b.totalSekolah} sekolah</small>}
+                      {!b.lengkap && (
+                        <small>
+                          {b.tersedia}/{b.totalSekolah} sekolah
+                        </small>
+                      )}
                     </td>
-                    <td className="y-kanan y-angka">{formatRupiah(pms)}</td>
-                    <td className="y-kanan y-angka">{formatRupiah(pgl)}</td>
-                    <td className={`y-kanan y-angka ${isAngka(sls) && sls < 0 ? "y-teks-merah" : "y-teks-hijau"}`}>
-                      {isAngka(sls) ? `${sls > 0 ? "+" : ""}${formatRupiah(sls)}` : "Belum tersedia"}
+                    <td className="y-kanan y-angka">{formatRupiah(pemasukan)}</td>
+                    <td className="y-kanan y-angka">{formatRupiah(pengeluaran)}</td>
+                    <td
+                      className={`y-kanan y-angka ${
+                        isAngka(selisih) && selisih < 0 ? "y-teks-merah" : "y-teks-hijau"
+                      }`}
+                    >
+                      {isAngka(selisih) ? `${selisih > 0 ? "+" : ""}${formatRupiah(selisih)}` : "Belum tersedia"}
                     </td>
                   </tr>
                 );
@@ -511,47 +633,71 @@ export function GrafikKasBulanan({ seri = [], ringkasanKas, tahunAjaran, kesimpu
         <>
           <div className="y-legenda">
             <span className="y-legenda-item">
-              <i style={{ background: "#2563EB" }} /> Pemasukan
+              <i style={{ background: "#08665F" }} /> Pemasukan
             </span>
             <span className="y-legenda-item">
-              <i style={{ background: "#64748B" }} /> Pengeluaran
+              <i style={{ background: "#86A5C2" }} /> Pengeluaran
             </span>
             <span className="y-legenda-item">
-              <i style={{ background: "#DC2626" }} /> Pengeluaran melebihi pemasukan (defisit)
+              <i style={{ background: "#A53428" }} /> Pengeluaran melebihi pemasukan (defisit)
             </span>
           </div>
 
           <div className="y-svg-wrap">
             <svg
-              viewBox={`0 0 ${W} ${H}`}
+              viewBox={`0 0 ${lebarSvg} ${tinggiSvg}`}
               role="img"
               aria-label="Diagram batang berpasangan pemasukan dan pengeluaran per bulan mulai dari nol"
             >
-              {grid.map((g) => (
-                <g key={g.val}>
-                  <line x1={pad.left} x2={W - pad.right} y1={g.y} y2={g.y} stroke="#E2E8F0" strokeWidth="1" />
-                  <text x={pad.left - 8} y={g.y + 4} textAnchor="end" fontSize="11" fill="#4B5C74">
-                    {formatRupiahSingkat(g.val)}
+              {garisGrid.map((garis) => (
+                <g key={garis.val}>
+                  <line
+                    x1={padding.left}
+                    x2={lebarSvg - padding.right}
+                    y1={garis.y}
+                    y2={garis.y}
+                    stroke="#D9E2E9"
+                    strokeWidth="1"
+                  />
+                  <text
+                    x={padding.left - 10}
+                    y={garis.y + 4}
+                    textAnchor="end"
+                    fontSize="12"
+                    fill="#506579"
+                  >
+                    {pakaiSkalaJuta ? Math.round(garis.val / 1_000_000) : formatRupiahSingkat(garis.val)}
                   </text>
                 </g>
               ))}
 
               {seri.map((b, i) => {
-                const tengah = pad.left + grupW * i + grupW / 2;
-                const pms = b.lengkap ? b.pemasukan : b.subtotalPemasukan;
-                const pgl = b.lengkap ? b.pengeluaran : b.subtotalPengeluaran;
-                const y0 = yPos(0);
-                const hPms = isAngka(pms) ? y0 - yPos(pms) : 0;
-                const hPgl = isAngka(pgl) ? y0 - yPos(pgl) : 0;
-                const sorot = b.terpilih || b.bulan === bulanFokus;
-                const warnaKeluar = b.defisit ? "#DC2626" : "#64748B";
+                const tengahX = padding.left + lebarGrup * i + lebarGrup / 2;
+                const { pemasukan, pengeluaran } = ekstrakNilaiBulanKas(b);
+                const dasarY = posisiY(0);
+                const tinggiPemasukan = isAngka(pemasukan) ? dasarY - posisiY(pemasukan) : 0;
+                const tinggiPengeluaran = isAngka(pengeluaran) ? dasarY - posisiY(pengeluaran) : 0;
+                const disorot = b.terpilih || b.bulan === bulanFokus;
+                const warnaKeluar = b.defisit ? "#A53428" : "#86A5C2";
+
+                const labelPemasukan = pakaiSkalaJuta
+                  ? Math.round(pemasukan / 1_000_000)
+                  : formatRupiahSingkat(pemasukan);
+
+                const jutaPengeluaran = isAngka(pengeluaran) ? pengeluaran / 1_000_000 : 0;
+                const labelPengeluaran = pakaiSkalaJuta
+                  ? Number.isInteger(jutaPengeluaran)
+                    ? jutaPengeluaran
+                    : jutaPengeluaran.toFixed(1).replace(".", ",")
+                  : formatRupiahSingkat(pengeluaran);
+
                 return (
                   <g
                     key={b.bulan}
                     className="y-batang-klik"
                     tabIndex={0}
                     role="button"
-                    aria-label={`${b.label}: pemasukan ${formatRupiah(pms)}, pengeluaran ${formatRupiah(pgl)}`}
+                    aria-label={`${b.label}: pemasukan ${formatRupiah(pemasukan)}, pengeluaran ${formatRupiah(pengeluaran)}`}
                     onClick={() => setBulanFokus(b.bulan)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
@@ -560,76 +706,77 @@ export function GrafikKasBulanan({ seri = [], ringkasanKas, tahunAjaran, kesimpu
                       }
                     }}
                   >
-                    {sorot && (
+                    {disorot && (
                       <rect
-                        x={tengah - barW - 7}
-                        y={pad.top - 6}
-                        width={barW * 2 + 18}
-                        height={innerH + 10}
+                        x={tengahX - lebarBatang - 7}
+                        y={padding.top - 6}
+                        width={lebarBatang * 2 + 18}
+                        height={tinggiPlot + 10}
                         rx="8"
-                        fill="#EAF2FF"
-                        stroke="#93C5FD"
-                        strokeWidth="1.2"
+                        fill="#E0F2ED"
+                        opacity="0.55"
                       />
                     )}
-                    {isAngka(pms) && (
+
+                    {isAngka(pemasukan) && (
                       <>
                         <rect
-                          x={tengah - barW - 2}
-                          y={y0 - hPms}
-                          width={barW}
-                          height={Math.max(1, hPms)}
-                          rx="4"
-                          fill="#2563EB"
+                          x={tengahX - lebarBatang - 2}
+                          y={dasarY - tinggiPemasukan}
+                          width={lebarBatang}
+                          height={Math.max(1, tinggiPemasukan)}
+                          rx="3"
+                          fill="#08665F"
                         />
                         <text
-                          x={tengah - barW / 2 - 2}
-                          y={y0 - hPms - 5}
+                          x={tengahX - lebarBatang / 2 - 2}
+                          y={dasarY - tinggiPemasukan - 5}
                           textAnchor="middle"
-                          fontSize="10"
+                          fontSize="10.5"
                           fontWeight="600"
-                          fill="#183153"
+                          fill="#162F46"
                         >
-                          {Math.round(pms / 1_000_000)}
+                          {labelPemasukan}
                         </text>
                       </>
                     )}
-                    {isAngka(pgl) && (
+
+                    {isAngka(pengeluaran) && (
                       <>
                         <rect
-                          x={tengah + 2}
-                          y={y0 - hPgl}
-                          width={barW}
-                          height={Math.max(1, hPgl)}
-                          rx="4"
+                          x={tengahX + 2}
+                          y={dasarY - tinggiPengeluaran}
+                          width={lebarBatang}
+                          height={Math.max(1, tinggiPengeluaran)}
+                          rx="3"
                           fill={warnaKeluar}
                         />
                         <text
-                          x={tengah + barW / 2 + 2}
-                          y={y0 - hPgl - 5}
+                          x={tengahX + lebarBatang / 2 + 2}
+                          y={dasarY - tinggiPengeluaran - 5}
                           textAnchor="middle"
-                          fontSize="10"
+                          fontSize="10.5"
                           fontWeight="600"
-                          fill={b.defisit ? "#B91C1C" : "#475569"}
+                          fill={b.defisit ? "#A53428" : "#506579"}
                         >
-                          {Number.isInteger(pgl / 1_000_000)
-                            ? pgl / 1_000_000
-                            : (pgl / 1_000_000).toFixed(1).replace(".", ",")}
+                          {labelPengeluaran}
                         </text>
                       </>
                     )}
+
                     <text
-                      x={tengah}
-                      y={H - 16}
+                      x={tengahX}
+                      y={tinggiSvg - 16}
                       textAnchor="middle"
-                      fontSize="11.5"
+                      fontSize="12"
                       fontWeight={b.terpilih ? "700" : "500"}
-                      fill={b.terpilih ? "#183153" : "#4B5C74"}
+                      fill={b.terpilih ? "#162F46" : "#506579"}
                     >
                       {b.labelSingkat}
                     </text>
+
                     {!b.lengkap && !b.kosong && (
-                      <text x={tengah} y={H - 4} textAnchor="middle" fontSize="9.5" fill="#B45309">
+                      <text x={tengahX} y={tinggiSvg - 4} textAnchor="middle" fontSize="9.5" fill="#9A5404">
                         {b.tersedia}/{b.totalSekolah}
                       </text>
                     )}
@@ -638,79 +785,109 @@ export function GrafikKasBulanan({ seri = [], ringkasanKas, tahunAjaran, kesimpu
               })}
             </svg>
           </div>
-          <p className="y-catatan-kecil">Angka di atas batang dalam juta rupiah. Ketuk bulan untuk melihat rinciannya.</p>
 
-          {itemFokus && (
+          <p className="y-catatan-kecil">
+            {pakaiSkalaJuta
+              ? "Angka pada sumbu dan batang dalam juta rupiah. Ketuk bulan untuk melihat rinciannya."
+              : "Ketuk bulan untuk melihat rinciannya."}
+          </p>
+
+          {itemFokus && nilaiFokus && (
             <div className="y-fokus-baris" role="status">
               <strong>
                 {itemFokus.label}
                 {itemFokus.terpilih ? " (bulan terpilih)" : ""}
-                {!itemFokus.lengkap && !itemFokus.kosong ? ` · Subtotal ${itemFokus.tersedia}/${itemFokus.totalSekolah} sekolah` : ""}:
+                {!itemFokus.lengkap && !itemFokus.kosong
+                  ? ` · Subtotal ${itemFokus.tersedia}/${itemFokus.totalSekolah} sekolah`
+                  : ""}
+                :
               </strong>{" "}
-              Pemasukan {formatRupiah(itemFokus.lengkap ? itemFokus.pemasukan : itemFokus.subtotalPemasukan)} · Pengeluaran{" "}
-              {formatRupiah(itemFokus.lengkap ? itemFokus.pengeluaran : itemFokus.subtotalPengeluaran)} · Selisih{" "}
+              Pemasukan {formatRupiah(nilaiFokus.pemasukan)} · Pengeluaran{" "}
+              {formatRupiah(nilaiFokus.pengeluaran)} · Selisih{" "}
               <strong
                 className={
-                  isAngka(itemFokus.lengkap ? itemFokus.selisih : itemFokus.subtotalSelisih) &&
-                  (itemFokus.lengkap ? itemFokus.selisih : itemFokus.subtotalSelisih) < 0
+                  isAngka(nilaiFokus.selisih) && nilaiFokus.selisih < 0
                     ? "y-teks-merah"
                     : "y-teks-hijau"
                 }
               >
-                {(() => {
-                  const s = itemFokus.lengkap ? itemFokus.selisih : itemFokus.subtotalSelisih;
-                  if (!isAngka(s)) return "Belum tersedia";
-                  return `${s > 0 ? "+" : ""}${formatRupiah(s)} (${s < 0 ? "Defisit" : s > 0 ? "Surplus" : "Seimbang"})`;
-                })()}
+                {formatLabelSelisihKas(nilaiFokus.selisih)}
               </strong>
             </div>
           )}
         </>
       )}
 
-      <div className="y-grafik-kaki">
-        <p className="y-kesimpulan-kecil">{kesimpulan}</p>
-        {onBukaRincian && (
-          <button type="button" className="y-btn-tautan" onClick={onBukaRincian}>
-            Rincian keuangan <ArrowRight size={15} />
-          </button>
-        )}
-      </div>
+      {!tanpaBungkus && (
+        <div className="y-grafik-kaki">
+          <p className="y-kesimpulan-kecil">{kesimpulan}</p>
+          {onBukaRincian && (
+            <button type="button" className="y-btn-tautan" onClick={onBukaRincian}>
+              Lihat rincian keuangan <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+
       {ringkasanKas?.alasanTanpaPembanding && (
         <p className="y-catatan-kecil">{ringkasanKas.alasanTanpaPembanding}</p>
       )}
+    </>
+  );
+
+  if (tanpaBungkus) return isi;
+
+  return (
+    <section className="y-panel-grafik" aria-label="Pemasukan dan pengeluaran kas bulanan">
+      {isi}
     </section>
   );
 }
 
-// 4. BATANG BERTUMPUK STATUS SPP (Memisahkan jumlah siswa dan nominal rupiah)
-export function GrafikStatusSpp({ spp, periodeLabel, kesimpulan, onBukaRincian }) {
-  const [lihatTabel, setLihatTabel] = useState(false);
+// =========================================================================
+// 4. BATANG BERTUMPUK STATUS SPP (Memisahkan Jumlah Siswa & Nominal Rupiah)
+// =========================================================================
+
+export function GrafikStatusSpp({
+  spp,
+  periodeLabel,
+  kesimpulan,
+  onBukaRincian,
+  tanpaBungkus = false,
+  lihatTabelEksternal,
+}) {
+  const [lihatTabelLokal, setLihatTabelLokal] = useState(false);
+  const lihatTabel = typeof lihatTabelEksternal === "boolean" ? lihatTabelEksternal : lihatTabelLokal;
+
   if (!spp) return null;
 
-  const aktif = spp.cakupan.lengkap ? spp : spp.subtotalTersedia;
-  const kosong = spp.cakupan.kosong || !aktif;
+  const dataAktif = spp.cakupan.lengkap ? spp : spp.subtotalTersedia;
+  const kosong = spp.cakupan.kosong || !dataAktif;
 
-  return (
-    <section className="y-panel-grafik" aria-label="Status pembayaran SPP">
-      <div className="y-grafik-kepala">
-        <div>
-          <h3>Status pembayaran SPP</h3>
-          <p className="y-subjudul">
-            {periodeLabel} · {!spp.cakupan.lengkap && !spp.cakupan.kosong ? `${spp.cakupan.label} · ` : ""}
-            Jumlah siswa dibedakan dari nominal rupiah
-          </p>
+  const isi = (
+    <>
+      {!tanpaBungkus && (
+        <div className="y-grafik-kepala">
+          <div>
+            <h3>Status pembayaran SPP</h3>
+            <p className="y-subjudul">
+              {periodeLabel} ·{" "}
+              {!spp.cakupan.lengkap && !spp.cakupan.kosong ? `${spp.cakupan.label} · ` : ""}
+              Jumlah siswa dibedakan dari nominal rupiah
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="y-btn-pil"
+            aria-pressed={lihatTabel}
+            onClick={() => setLihatTabelLokal((aktif) => !aktif)}
+          >
+            {lihatTabel ? <BarChart3 size={16} aria-hidden="true" /> : <Table2 size={16} aria-hidden="true" />}
+            {lihatTabel ? "Grafik" : "Tabel"}
+          </button>
         </div>
-        <button
-          type="button"
-          className="y-btn-pil"
-          aria-pressed={lihatTabel}
-          onClick={() => setLihatTabel((v) => !v)}
-        >
-          {lihatTabel ? <BarChart3 size={16} /> : <Table2 size={16} />}
-          {lihatTabel ? "Grafik" : "Tabel"}
-        </button>
-      </div>
+      )}
 
       {kosong ? (
         <p className="y-kosong">Belum ada data tagihan SPP pada periode ini.</p>
@@ -728,34 +905,34 @@ export function GrafikStatusSpp({ spp, periodeLabel, kesimpulan, onBukaRincian }
             <tbody>
               <tr>
                 <td>Lunas</td>
-                <td className="y-kanan y-angka">{formatAngka(aktif.lunas)}</td>
-                <td className="y-kanan y-angka">{formatPersen(aktif.persenLunas)}</td>
-                <td className="y-kanan y-angka">{formatRupiah(aktif.pembayaranTercatat)}</td>
+                <td className="y-kanan y-angka">{formatAngka(dataAktif.lunas)}</td>
+                <td className="y-kanan y-angka">{formatPersen(dataAktif.persenLunas)}</td>
+                <td className="y-kanan y-angka">{formatRupiah(dataAktif.pembayaranTercatat)}</td>
               </tr>
               <tr>
                 <td>Belum jatuh tempo</td>
-                <td className="y-kanan y-angka">{formatAngka(aktif.belumJatuhTempo)}</td>
-                <td className="y-kanan y-angka">{formatPersen(aktif.persenBelumJatuhTempo)}</td>
-                <td className="y-kanan y-angka">{formatRupiah(aktif.nominalBelumJatuhTempo)}</td>
+                <td className="y-kanan y-angka">{formatAngka(dataAktif.belumJatuhTempo)}</td>
+                <td className="y-kanan y-angka">{formatPersen(dataAktif.persenBelumJatuhTempo)}</td>
+                <td className="y-kanan y-angka">{formatRupiah(dataAktif.nominalBelumJatuhTempo)}</td>
               </tr>
               <tr>
                 <td>Menunggak</td>
-                <td className="y-kanan y-angka y-teks-merah">{formatAngka(aktif.menunggak)}</td>
-                <td className="y-kanan y-angka y-teks-merah">{formatPersen(aktif.persenMenunggak)}</td>
-                <td className="y-kanan y-angka y-teks-merah">{formatRupiah(aktif.nominalTunggakan)}</td>
+                <td className="y-kanan y-angka y-teks-merah">{formatAngka(dataAktif.menunggak)}</td>
+                <td className="y-kanan y-angka y-teks-merah">{formatPersen(dataAktif.persenMenunggak)}</td>
+                <td className="y-kanan y-angka y-teks-merah">{formatRupiah(dataAktif.nominalTunggakan)}</td>
               </tr>
               <tr className="y-baris-sorot">
                 <td>
                   <strong>Total tertagih</strong>
                 </td>
                 <td className="y-kanan y-angka">
-                  <strong>{formatAngka(aktif.totalTertagih)}</strong>
+                  <strong>{formatAngka(dataAktif.totalTertagih)}</strong>
                 </td>
                 <td className="y-kanan y-angka">
-                  <strong>100,0%</strong>
+                  <strong>{isAngka(dataAktif.totalTertagih) && dataAktif.totalTertagih > 0 ? "100,0%" : "-"}</strong>
                 </td>
                 <td className="y-kanan y-angka">
-                  <strong>{formatRupiah(aktif.totalTagihan)}</strong>
+                  <strong>{formatRupiah(dataAktif.totalTagihan)}</strong>
                 </td>
               </tr>
             </tbody>
@@ -766,54 +943,57 @@ export function GrafikStatusSpp({ spp, periodeLabel, kesimpulan, onBukaRincian }
           <div
             className="y-tumpuk-batang"
             role="img"
-            aria-label={`Lunas ${formatAngka(aktif.lunas)} siswa, belum jatuh tempo ${formatAngka(aktif.belumJatuhTempo)} siswa, menunggak ${formatAngka(aktif.menunggak)} siswa`}
+            aria-label={`Lunas ${formatAngka(dataAktif.lunas)} siswa, belum jatuh tempo ${formatAngka(dataAktif.belumJatuhTempo)} siswa, menunggak ${formatAngka(dataAktif.menunggak)} siswa`}
           >
             <div
               className="y-segmen y-seg-hijau"
-              style={{ width: `${aktif.persenLunas || 0}%` }}
-              title={`Lunas: ${formatAngka(aktif.lunas)} siswa`}
+              style={{ width: `${dataAktif.persenLunas || 0}%` }}
+              title={`Lunas: ${formatAngka(dataAktif.lunas)} siswa`}
             />
             <div
               className="y-segmen y-seg-biru"
-              style={{ width: `${aktif.persenBelumJatuhTempo || 0}%` }}
-              title={`Belum jatuh tempo: ${formatAngka(aktif.belumJatuhTempo)} siswa`}
+              style={{ width: `${dataAktif.persenBelumJatuhTempo || 0}%` }}
+              title={`Belum jatuh tempo: ${formatAngka(dataAktif.belumJatuhTempo)} siswa`}
             />
             <div
               className="y-segmen y-seg-merah"
-              style={{ width: `${aktif.persenMenunggak || 0}%` }}
-              title={`Menunggak: ${formatAngka(aktif.menunggak)} siswa`}
+              style={{ width: `${dataAktif.persenMenunggak || 0}%` }}
+              title={`Menunggak: ${formatAngka(dataAktif.menunggak)} siswa`}
             />
           </div>
 
           <div className="y-spp-rincian">
             <div className="y-spp-baris">
               <span className="y-spp-label">
-                <i style={{ background: "#15803D" }} /> Lunas
+                <i style={{ background: "#08665F" }} /> Lunas
               </span>
               <span className="y-spp-angka">
-                <strong>{formatAngka(aktif.lunas)} siswa</strong> ({formatPersen(aktif.persenLunas)})
+                <strong>{formatAngka(dataAktif.lunas)} siswa</strong> ({formatPersen(dataAktif.persenLunas)})
               </span>
-              <span className="y-spp-rupiah">{formatRupiah(aktif.pembayaranTercatat)}</span>
+              <span className="y-spp-rupiah">{formatRupiah(dataAktif.pembayaranTercatat)}</span>
             </div>
+
             <div className="y-spp-baris">
               <span className="y-spp-label">
-                <i style={{ background: "#2563EB" }} /> Belum jatuh tempo
+                <i style={{ background: "#86A5C2" }} /> Belum jatuh tempo
               </span>
               <span className="y-spp-angka">
-                <strong>{formatAngka(aktif.belumJatuhTempo)} siswa</strong> (
-                {formatPersen(aktif.persenBelumJatuhTempo)})
+                <strong>{formatAngka(dataAktif.belumJatuhTempo)} siswa</strong> (
+                {formatPersen(dataAktif.persenBelumJatuhTempo)})
               </span>
-              <span className="y-spp-rupiah">{formatRupiah(aktif.nominalBelumJatuhTempo)}</span>
+              <span className="y-spp-rupiah">{formatRupiah(dataAktif.nominalBelumJatuhTempo)}</span>
             </div>
+
             <div className="y-spp-baris y-spp-tunggak">
               <span className="y-spp-label">
-                <i style={{ background: "#DC2626" }} /> Menunggak
+                <i style={{ background: "#A53428" }} /> Menunggak
               </span>
               <span className="y-spp-angka">
-                <strong>{formatAngka(aktif.menunggak)} siswa</strong> ({formatPersen(aktif.persenMenunggak)})
+                <strong>{formatAngka(dataAktif.menunggak)} siswa</strong> (
+                {formatPersen(dataAktif.persenMenunggak)})
               </span>
               <span className="y-spp-rupiah y-teks-merah">
-                <strong>{formatRupiah(aktif.nominalTunggakan)}</strong>
+                <strong>{formatRupiah(dataAktif.nominalTunggakan)}</strong>
               </span>
             </div>
           </div>
@@ -822,26 +1002,40 @@ export function GrafikStatusSpp({ spp, periodeLabel, kesimpulan, onBukaRincian }
         </>
       )}
 
-      <div className="y-grafik-kaki">
-        <p className="y-kesimpulan-kecil">{kesimpulan}</p>
-        {onBukaRincian && (
-          <button type="button" className="y-btn-tautan" onClick={onBukaRincian}>
-            Rincian SPP <ArrowRight size={15} />
-          </button>
-        )}
-      </div>
+      {!tanpaBungkus && (
+        <div className="y-grafik-kaki">
+          <p className="y-kesimpulan-kecil">{kesimpulan}</p>
+          {onBukaRincian && (
+            <button type="button" className="y-btn-tautan" onClick={onBukaRincian}>
+              Lihat rincian SPP <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+
+  if (tanpaBungkus) return isi;
+
+  return (
+    <section className="y-panel-grafik" aria-label="Status pembayaran SPP">
+      {isi}
     </section>
   );
 }
 
-// 5. GRAFIK BATANG HORIZONTAL: Akademik (Kehadiran / Pengumpulan / Dinilai / Rata-rata Nilai)
+// =========================================================================
+// 5. GRAFIK BATANG HORIZONTAL: Indikator Akademik / Kehadiran per Sekolah
+// =========================================================================
+
 export function GrafikBatangHorizontal({ items = [], satuan = "%", ambang = null, nilaiMaks = 100 }) {
   return (
     <div className="y-hbar-daftar">
       {items.map((item) => {
         const nilaiValid = isAngka(item.nilai);
-        const lebar = nilaiValid ? Math.min(100, Math.max(0, (item.nilai / nilaiMaks) * 100)) : 0;
+        const lebarPersen = nilaiValid ? Math.min(100, Math.max(0, (item.nilai / nilaiMaks) * 100)) : 0;
         const perluTinjau = nilaiValid && isAngka(ambang) && item.nilai < ambang;
+
         return (
           <div key={item.id} className={`y-hbar-item ${perluTinjau ? "y-hbar-peringatan" : ""}`}>
             <div className="y-hbar-atas">
@@ -850,6 +1044,7 @@ export function GrafikBatangHorizontal({ items = [], satuan = "%", ambang = null
                 {perluTinjau && <span className="y-badge y-badge-kuning">Perlu ditinjau</span>}
                 <small>{item.keteranganPembentuk}</small>
               </div>
+
               <div className="y-hbar-nilai">
                 <strong>
                   {nilaiValid
@@ -861,29 +1056,32 @@ export function GrafikBatangHorizontal({ items = [], satuan = "%", ambang = null
                 {item.perubahanTeks && <small>{item.perubahanTeks}</small>}
               </div>
             </div>
+
             <div className="y-hbar-trek">
               <div
                 className="y-hbar-isi"
                 style={{
-                  width: `${lebar}%`,
-                  background: perluTinjau ? "#D97706" : warnaSekolah(item.id),
+                  width: `${lebarPersen}%`,
+                  background: perluTinjau ? "#C26D1F" : warnaSekolah(item.id),
                 }}
               />
               {isAngka(ambang) && (
                 <div
                   className="y-hbar-ambang"
                   style={{ left: `${(ambang / nilaiMaks) * 100}%` }}
-                  title={`Ambang simulasi ${ambang}${satuan}`}
+                  title={`Ambang batas ${ambang}${satuan}`}
                 />
               )}
             </div>
           </div>
         );
       })}
+
       {isAngka(ambang) && (
         <p className="y-catatan-kecil">
-          Garis putus-putus menandai ambang simulasi ({ambang}
-          {satuan}). Poin persentase: {formatPoinPersentase(0).includes("poin") ? "selisih langsung antar persentase" : ""}.
+          Garis putus-putus menandai ambang batas ({ambang}
+          {satuan}). Perubahan persentase dihitung dalam{" "}
+          {formatPoinPersentase(0).includes("poin") ? "poin persentase" : "pp"}.
         </p>
       )}
     </div>

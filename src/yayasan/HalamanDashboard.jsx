@@ -1,339 +1,434 @@
-// Halaman utama Dashboard Yayasan:
-// Sapaan & posisi laporan, 4 kartu angka utama, panel Perlu perhatian,
-// opsi Ringkas/Lengkap, 4 visual utama (2 per baris di desktop), dan tabel Kondisi sekolah.
+// Halaman utama Dashboard Yayasan (satu tampilan terpadu tanpa sakelar Ringkas/Lengkap):
+// Urutan visual & DOM:
+// 1. Judul "Ringkasan yayasan" + baris filter aktif & tombol "Ubah filter"
+// 2. Panel "Perlu perhatian" (mendahului angka rutin agar masalah terpenting langsung terlihat)
+// 3. "Gambaran umum" (1 panel berisi 4 angka: Sekolah/Rombel, Siswa, Guru, Saldo akhir)
+// 4. Satu area grafik pilihan (Arus kas, Jumlah siswa, Kehadiran, atau Status SPP) + opsi tabel
+// 5. Kaki ringkas: waktu pembaruan WIB, tautan "Bandingkan sekolah", dan "Buka laporan"
 
-import {
-  Building2,
-  Users,
-  UserCheck,
-  Wallet,
-  Download,
-  ArrowRight,
-  Layers,
-  Clock,
-  CalendarCheck,
-} from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, BarChart3, Table2 } from "lucide-react";
 import {
   formatAngka,
   formatPersen,
+  formatPoinPersentase,
   formatRupiah,
   formatRupiahSingkat,
   formatWaktuWib,
   isAngka,
 } from "./format.js";
-import { PanelPerhatian, TabelKondisiSekolah } from "./KomponenUmum.jsx";
+import { PanelPerhatian } from "./KomponenUmum.jsx";
 import {
-  GrafikTrenSiswa,
-  GrafikPersebaranSiswa,
   GrafikKasBulanan,
+  GrafikTrenSiswa,
   GrafikStatusSpp,
+  GrafikBatangHorizontal,
 } from "./Grafik.jsx";
+import { IstilahTooltip } from "./TooltipIstilah.jsx";
+
+const OPSI_INDIKATOR_GRAFIK = [
+  { id: "arus-kas", label: "Arus kas" },
+  { id: "siswa", label: "Jumlah siswa" },
+  { id: "kehadiran", label: "Kehadiran" },
+  { id: "spp", label: "Status SPP" },
+];
+
+function teksCakupanGambaranUmum(data) {
+  const { pelaporan, kas, spp, akademik } = data.cakupan;
+  if (data.statusData === "lengkap" && pelaporan) {
+    return `${pelaporan.tersedia} dari ${pelaporan.total} sekolah sudah melapor`;
+  }
+  if (data.statusData === "kosong") {
+    return "Belum ada sekolah yang melapor pada periode ini";
+  }
+  const daftar = [];
+  if (!kas.lengkap) daftar.push(`Kas ${kas.tersedia}/${kas.total}`);
+  if (!spp.lengkap) daftar.push(`SPP ${spp.tersedia}/${spp.total}`);
+  if (!akademik.lengkap) daftar.push(`Akademik ${akademik.tersedia}/${akademik.total}`);
+  return `Sebagian melapor (${daftar.join(" · ")})`;
+}
 
 export function HalamanDashboard({
   data,
   daftarSekolah,
-  modeTampilan,
-  onUbahModeTampilan,
+  grafikPilihan,
+  tampilkanTooltip,
+  onUbahGrafikPilihan,
   onBukaMenu,
+  onBukaMenuDenganFokus,
   onPilihAksiPeringatan,
   onBukaNotifikasi,
-  onLihatSekolah,
-  onPilihSekolahDariGrafik,
-  filterElemen,
+  onBukaFilter,
+  filterBarElemen,
 }) {
+  const [lihatTabelGrafik, setLihatTabelGrafik] = useState(false);
+
   if (!data) return null;
 
   const modeTunggal = data.filter.sekolah !== "semua";
-  const { kpi, kas, spp, grafik, kesimpulanOtomatis } = data;
+  const { kpi, kas, spp, akademik, grafik, kesimpulanOtomatis } = data;
 
-  const perubahanTeks = (delta, persen, tahunPembanding, satuan) => {
-    if (!isAngka(delta)) return "Belum ada pembanding tahun lalu";
-    const tanda = delta > 0 ? "+" : "";
-    const persenBagian = isAngka(persen) ? ` (${tanda}${formatPersen(persen)})` : "";
-    return `${tanda}${formatAngka(delta)} ${satuan}${persenBagian} vs ${tahunPembanding}`;
+  const labelRentangKas =
+    grafik.kasBulanan.length > 1
+      ? `${grafik.kasBulanan[0].label.split(" ")[0]}–${grafik.kasBulanan.at(-1).label}`
+      : data.filter.labelBulan;
+
+  // Konfigurasi panel grafik tunggal berdasarkan indikator aktif
+  const metaGrafik = {
+    "arus-kas": {
+      judul: "Tren keuangan",
+      subjudul: `${labelRentangKas} · Satuan Rupiah, sumbu mulai Rp0`,
+      kesimpulan: kesimpulanOtomatis.keuangan,
+      labelTautan: "Lihat rincian keuangan",
+      kosong:
+        grafik.kasBulanan.length === 0 ||
+        grafik.kasBulanan.every((b) => b.kosong),
+      aksiTautan: () => onBukaMenuDenganFokus("keuangan", "kas"),
+    },
+    siswa: {
+      judul: "Perkembangan siswa",
+      subjudul:
+        grafik.trenSiswa.length > 0
+          ? `Tahun ajaran ${grafik.trenSiswa[0].tahunAjaran}–${grafik.trenSiswa.at(-1).tahunAjaran} · Satuan jumlah siswa`
+          : `Tahun ajaran ${data.filter.tahunAjaran} · Satuan jumlah siswa`,
+      kesimpulan: kesimpulanOtomatis.siswa,
+      labelTautan: "Lihat siswa & guru",
+      kosong: grafik.trenSiswa.length === 0 || grafik.trenSiswa.every((t) => !isAngka(t.total)),
+      aksiTautan: () => onBukaMenu("siswa-guru"),
+    },
+    kehadiran: {
+      judul: "Kehadiran siswa",
+      subjudul: modeTunggal
+        ? `${data.filter.namaCakupan} · ${data.filter.labelBulan} · Persentase kehadiran`
+        : `Perbandingan per sekolah · ${data.filter.labelBulan} · Persentase kehadiran`,
+      kesimpulan: kesimpulanOtomatis.akademik,
+      labelTautan: "Lihat rincian akademik",
+      kosong:
+        akademik.cakupan.kosong ||
+        akademik.perSekolah.every((s) => !isAngka(s.kehadiranPersen)),
+      aksiTautan: () => onBukaMenuDenganFokus("akademik", "kehadiran"),
+    },
+    spp: {
+      judul: "Status pembayaran SPP",
+      subjudul: `${data.filter.labelBulan} · Memisahkan jumlah siswa dan nominal rupiah`,
+      kesimpulan: kesimpulanOtomatis.spp,
+      labelTautan: "Lihat rincian SPP",
+      kosong: spp.cakupan.kosong,
+      aksiTautan: () => onBukaMenuDenganFokus("keuangan", "spp"),
+    },
   };
+
+  const infoGrafik = metaGrafik[grafikPilihan] || metaGrafik["arus-kas"];
+  const teksCakupan = teksCakupanGambaranUmum(data);
+
+  const itemsKehadiran = akademik.perSekolah.map((s) => ({
+    id: s.id,
+    nama: s.nama,
+    nilai: s.kehadiranPersen,
+    keteranganPembentuk: s.tersedia
+      ? `${formatAngka(s.hadir)} / ${formatAngka(s.kesempatanHadir)} kesempatan hadir`
+      : "Data kehadiran belum tersedia",
+    perubahanTeks: isAngka(s.perubahanBulanLalu?.kehadiranPp)
+      ? `${formatPoinPersentase(s.perubahanBulanLalu.kehadiranPp)} vs bulan lalu`
+      : "Belum ada data periode sebelumnya",
+  }));
+
+  const indikatorAlternatif = OPSI_INDIKATOR_GRAFIK.filter((o) => o.id !== grafikPilihan);
 
   return (
     <div className="y-konten-utama">
-      {/* 1. Sapaan, judul, posisi laporan & tombol cepat */}
-      <section className="y-hero-baris" aria-label="Ringkasan posisi laporan">
-        <div>
-          <p className="y-sapaan">Selamat datang, Pengurus Yayasan</p>
-          <div className="y-judul-baris">
-            <h1>Dashboard Yayasan</h1>
-            {data.simulasi && <span className="y-badge y-badge-biru">Data simulasi</span>}
+      {/* 1. Judul utama + baris filter ringkas */}
+      <section className="y-dashboard-atas" aria-label="Ringkasan periode aktif">
+        <h1>Ringkasan yayasan</h1>
+        {filterBarElemen}
+        <p className="y-status-hp-baris">
+          {data.simulasi ? "Data simulasi" : "Data operasional"}
+          <span className="y-pemisah-garis" aria-hidden="true">/</span>
+          <span>{teksCakupan}</span>
+        </p>
+      </section>
+
+      {/* 2. Perlu perhatian (SEBELUM angka rutin agar langsung terlihat di desktop & HP 390×844) */}
+      <PanelPerhatian
+        peringatan={data.peringatan}
+        ringkasanPeringatan={data.ringkasanPeringatan}
+        statusData={data.statusData}
+        batas={3}
+        tampilkanTooltip={tampilkanTooltip}
+        onPilihAksi={onPilihAksiPeringatan}
+        onLihatSemua={onBukaNotifikasi}
+        onBukaFilter={onBukaFilter}
+        idPrefix="aksi-dash"
+      />
+
+      {/* 3. Gambaran umum: satu panel berisi empat angka utama */}
+      <section className="y-kelompok" aria-label="Gambaran umum">
+        <div className="y-kelompok-kepala">
+          <h2>Gambaran umum</h2>
+          <span className="y-cakupan-teks">
+            <IstilahTooltip kunci="cakupan-data" aktif={tampilkanTooltip && data.statusData !== "lengkap"}>
+              {teksCakupan}
+            </IstilahTooltip>
+          </span>
+        </div>
+
+        <div className="y-kartu y-empat-angka">
+          {/* Angka 1: Sekolah (semua) atau Rombel (satu sekolah) */}
+          <div className="y-sel-angka">
+            <span className="y-label-angka">
+              {modeTunggal ? (
+                <IstilahTooltip kunci="rombel" aktif={tampilkanTooltip}>
+                  Rombel
+                </IstilahTooltip>
+              ) : (
+                "Sekolah"
+              )}
+            </span>
+            <strong className="y-nilai-angka">{formatAngka(kpi.kartuPertama.nilai)}</strong>
+            <span className="y-ket-angka">{kpi.kartuPertama.konteks}</span>
+            <button
+              type="button"
+              className="y-tautan-angka"
+              onClick={() => onBukaMenu(kpi.kartuPertama.tujuanMenu)}
+            >
+              {modeTunggal ? "Lihat rombel" : "Lihat sekolah"}
+            </button>
           </div>
-          <div className="y-meta-baris">
-            <span className="y-meta-butir">
-              <Building2 size={16} />
-              <span>
-                <strong>{data.yayasan}</strong> · {data.filter.namaCakupan}
-              </span>
+
+          {/* Angka 2: Siswa */}
+          <div className="y-sel-angka">
+            <span className="y-label-angka">Siswa</span>
+            <strong className="y-nilai-angka">{formatAngka(kpi.siswa.nilai)}</strong>
+            <span className="y-ket-angka">
+              {isAngka(kpi.siswa.perubahan)
+                ? `${kpi.siswa.perubahan >= 0 ? "+" : ""}${formatAngka(kpi.siswa.perubahan)} (${
+                    kpi.siswa.perubahan >= 0 ? "+" : ""
+                  }${formatPersen(kpi.siswa.perubahanPersen)}) vs ${kpi.siswa.tahunPembanding}`
+                : `TA ${data.filter.tahunAjaran}`}
             </span>
-            <span className="y-meta-butir">
-              <CalendarCheck size={16} />
-              <span>
-                Posisi laporan: <strong>{data.filter.tanggalPosisi}</strong> (periode contoh tertutup)
-              </span>
+            <button type="button" className="y-tautan-angka" onClick={() => onBukaMenu("siswa-guru")}>
+              Rincian siswa
+            </button>
+          </div>
+
+          {/* Angka 3: Guru */}
+          <div className="y-sel-angka">
+            <span className="y-label-angka">Guru</span>
+            <strong className="y-nilai-angka">{formatAngka(kpi.guru.nilai)}</strong>
+            <span className="y-ket-angka">
+              {isAngka(kpi.guru.perubahan)
+                ? `${kpi.guru.perubahan >= 0 ? "+" : ""}${formatAngka(kpi.guru.perubahan)} vs ${kpi.guru.tahunPembanding}`
+                : `TA ${data.filter.tahunAjaran}`}
             </span>
-            <span className="y-meta-butir">
-              <Clock size={16} />
-              <span>Diperbarui: {formatWaktuWib(data.diperbaruiTerakhir)}</span>
+            <button type="button" className="y-tautan-angka" onClick={() => onBukaMenu("siswa-guru")}>
+              Rincian guru
+            </button>
+          </div>
+
+          {/* Angka 4: Saldo akhir */}
+          <div className="y-sel-angka">
+            <span className="y-label-angka">
+              <IstilahTooltip kunci="saldo-akhir" aktif={tampilkanTooltip}>
+                Saldo akhir
+              </IstilahTooltip>
             </span>
+
+            {data.kasTerbatas ? (
+              <>
+                <strong className="y-nilai-angka y-nilai-kecil">Belum dapat dihitung</strong>
+                <span className="y-ket-angka">Data pengeluaran belum tersedia</span>
+              </>
+            ) : kpi.saldoKas.cakupan.lengkap ? (
+              <>
+                <strong className="y-nilai-angka">{formatRupiahSingkat(kpi.saldoKas.nilai)}</strong>
+                <span className="y-ket-angka">
+                  {data.filter.labelBulan}
+                  {kpi.saldoKas.selisihBulan === 0 ? " · kas seimbang" : isAngka(kpi.saldoKas.selisihBulan)
+                    ? ` · ${kpi.saldoKas.selisihBulan < 0 ? "defisit" : "surplus"} ${formatRupiahSingkat(
+                        Math.abs(kpi.saldoKas.selisihBulan),
+                      )}`
+                    : ""}
+                </span>
+              </>
+            ) : kpi.saldoKas.subtotalTersedia ? (
+              <>
+                <strong className="y-nilai-angka y-nilai-kecil">
+                  {formatRupiahSingkat(kpi.saldoKas.subtotalTersedia.saldoAkhir)}
+                </strong>
+                <span className="y-ket-angka y-teks-kuning">
+                  Subtotal · {kpi.saldoKas.subtotalTersedia.labelCakupan}
+                </span>
+              </>
+            ) : (
+              <>
+                <strong className="y-nilai-angka y-nilai-kecil">Belum ada data</strong>
+                <span className="y-ket-angka">{data.filter.labelBulan}</span>
+              </>
+            )}
+
+            <button
+              type="button"
+              className="y-tautan-angka"
+              onClick={() => onBukaMenuDenganFokus("keuangan", "kas")}
+            >
+              Rincian kas
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Tepat SATU area grafik pilihan di bawah Gambaran umum */}
+      <section className="y-kartu y-grafik-utama" aria-label={infoGrafik.judul}>
+        <div className="y-grafik-utama-kepala">
+          <div>
+            <h2>{infoGrafik.judul}</h2>
+            <p className="y-subjudul">{infoGrafik.subjudul}</p>
+          </div>
+
+          <div className="y-grafik-utama-kontrol">
+            <label className="y-pilih-indikator">
+              <span className="y-sr-only">Pilih indikator grafik</span>
+              <select
+                aria-label="Pilih indikator grafik"
+                value={grafikPilihan}
+                onChange={(e) => {
+                  setLihatTabelGrafik(false);
+                  onUbahGrafikPilihan(e.target.value);
+                }}
+              >
+                {OPSI_INDIKATOR_GRAFIK.map((opsi) => (
+                  <option key={opsi.id} value={opsi.id}>
+                    {opsi.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <button
+              type="button"
+              className="y-btn-pil"
+              aria-pressed={lihatTabelGrafik}
+              onClick={() => setLihatTabelGrafik((aktif) => !aktif)}
+            >
+              {lihatTabelGrafik ? (
+                <BarChart3 size={16} aria-hidden="true" />
+              ) : (
+                <Table2 size={16} aria-hidden="true" />
+              )}
+              <span>{lihatTabelGrafik ? "Lihat grafik" : "Lihat tabel"}</span>
+            </button>
           </div>
         </div>
 
-        <div className="y-hero-aksi">
-          <div className="y-mode-pil" role="group" aria-label="Kepadatan tampilan dashboard">
-            <button
-              type="button"
-              aria-pressed={modeTampilan === "ringkas"}
-              onClick={() => onUbahModeTampilan("ringkas")}
-            >
-              Ringkas
-            </button>
-            <button
-              type="button"
-              aria-pressed={modeTampilan === "lengkap"}
-              onClick={() => onUbahModeTampilan("lengkap")}
-            >
-              Lengkap
-            </button>
+        {/* Isi grafik aktif atau keadaan kosong dengan tawaran indikator lain */}
+        {infoGrafik.kosong ? (
+          <div className="y-grafik-kosong" role="status">
+            <p>
+              <strong>Data {OPSI_INDIKATOR_GRAFIK.find((o) => o.id === grafikPilihan)?.label} belum tersedia</strong>{" "}
+              untuk {data.filter.namaCakupan} pada {data.filter.labelBulan}.
+            </p>
+            <div className="y-grafik-alternatif">
+              <span>Coba lihat indikator lain:</span>
+              {indikatorAlternatif.map((alt) => (
+                <button
+                  key={alt.id}
+                  type="button"
+                  className="y-btn-pil"
+                  onClick={() => {
+                    setLihatTabelGrafik(false);
+                    onUbahGrafikPilihan(alt.id);
+                  }}
+                >
+                  {alt.label}
+                </button>
+              ))}
+            </div>
           </div>
-          <button
-            type="button"
-            className="y-btn-utama"
-            onClick={() => onBukaMenu("laporan")}
-          >
-            <Download size={18} />
-            Unduh laporan
+        ) : grafikPilihan === "arus-kas" ? (
+          <GrafikKasBulanan
+            seri={grafik.kasBulanan}
+            ringkasanKas={kas}
+            tahunAjaran={data.filter.tahunAjaran}
+            tanpaBungkus
+            lihatTabelEksternal={lihatTabelGrafik}
+          />
+        ) : grafikPilihan === "siswa" ? (
+          <GrafikTrenSiswa
+            tren={grafik.trenSiswa}
+            daftarSekolah={daftarSekolah}
+            modeTunggal={modeTunggal}
+            tanpaBungkus
+            lihatTabelEksternal={lihatTabelGrafik}
+          />
+        ) : grafikPilihan === "kehadiran" ? (
+          lihatTabelGrafik ? (
+            <div className="y-tabel-bungkus">
+              <table className="y-tabel y-tabel-padat">
+                <thead>
+                  <tr>
+                    <th>Sekolah</th>
+                    <th className="y-kanan">Hadir</th>
+                    <th className="y-kanan">Kesempatan hadir</th>
+                    <th className="y-kanan">Kehadiran</th>
+                    <th className="y-kanan">Perubahan vs bulan lalu</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {akademik.perSekolah.map((s) => (
+                    <tr key={s.id}>
+                      <td>
+                        <strong>{s.nama}</strong>
+                      </td>
+                      <td className="y-kanan y-angka">{formatAngka(s.hadir)}</td>
+                      <td className="y-kanan y-angka">{formatAngka(s.kesempatanHadir)}</td>
+                      <td className="y-kanan y-angka">{formatPersen(s.kehadiranPersen)}</td>
+                      <td className="y-kanan y-angka">
+                        {formatPoinPersentase(s.perubahanBulanLalu?.kehadiranPp, "-")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <GrafikBatangHorizontal
+              items={itemsKehadiran}
+              satuan="%"
+              ambang={data.aturanPeringatan.kehadiranMinPersen}
+              nilaiMaks={100}
+            />
+          )
+        ) : (
+          <GrafikStatusSpp
+            spp={spp}
+            periodeLabel={data.filter.labelBulan}
+            tanpaBungkus
+            lihatTabelEksternal={lihatTabelGrafik}
+          />
+        )}
+
+        <div className="y-grafik-kaki">
+          <p className="y-kesimpulan-utama">{infoGrafik.kesimpulan}</p>
+          <button type="button" className="y-btn-tautan" onClick={infoGrafik.aksiTautan}>
+            <span>{infoGrafik.labelTautan}</span>
+            <ArrowRight size={16} aria-hidden="true" />
           </button>
         </div>
       </section>
 
-      {/* 2. Filter Sekolah, Tahun ajaran, Bulan laporan */}
-      {filterElemen}
-
-      {/* 3. Empat angka utama sejajar di desktop */}
-      <section className="y-kpi-grid" aria-label="Empat angka utama yayasan">
-        <button
-          type="button"
-          className="y-kpi-kartu"
-          onClick={() => onBukaMenu(kpi.kartuPertama.tujuanMenu)}
-        >
-          <div className="y-kpi-atas">
-            <span>{kpi.kartuPertama.judul}</span>
-            {modeTunggal ? <Layers size={20} /> : <Building2 size={20} />}
-          </div>
-          <strong className="y-kpi-nilai">
-            {formatAngka(kpi.kartuPertama.nilai)} <small>{kpi.kartuPertama.satuan}</small>
-          </strong>
-          <span className="y-kpi-konteks">{kpi.kartuPertama.konteks}</span>
-          <span className="y-kpi-tautan">
-            Lihat rincian <ArrowRight size={14} />
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="y-kpi-kartu"
-          onClick={() => onBukaMenu("siswa-guru")}
-        >
-          <div className="y-kpi-atas">
-            <span>{kpi.siswa.judul}</span>
-            <Users size={20} />
-          </div>
-          <strong className="y-kpi-nilai">
-            {formatAngka(kpi.siswa.nilai)} <small>{kpi.siswa.satuan}</small>
-          </strong>
-          <span
-            className={`y-kpi-perubahan ${
-              isAngka(kpi.siswa.perubahan)
-                ? kpi.siswa.perubahan >= 0
-                  ? "y-teks-hijau"
-                  : "y-teks-merah"
-                : ""
-            }`}
-          >
-            {perubahanTeks(kpi.siswa.perubahan, kpi.siswa.perubahanPersen, kpi.siswa.tahunPembanding, "siswa")}
-          </span>
-          <span className="y-kpi-konteks">{kpi.siswa.konteks}</span>
-        </button>
-
-        <button
-          type="button"
-          className="y-kpi-kartu"
-          onClick={() => onBukaMenu("siswa-guru")}
-        >
-          <div className="y-kpi-atas">
-            <span>{kpi.guru.judul}</span>
-            <UserCheck size={20} />
-          </div>
-          <strong className="y-kpi-nilai">
-            {formatAngka(kpi.guru.nilai)} <small>{kpi.guru.satuan}</small>
-          </strong>
-          <span
-            className={`y-kpi-perubahan ${
-              isAngka(kpi.guru.perubahan)
-                ? kpi.guru.perubahan >= 0
-                  ? "y-teks-hijau"
-                  : "y-teks-merah"
-                : ""
-            }`}
-          >
-            {perubahanTeks(kpi.guru.perubahan, kpi.guru.perubahanPersen, kpi.guru.tahunPembanding, "guru")}
-          </span>
-          <span className="y-kpi-konteks">{kpi.guru.konteks}</span>
-        </button>
-
-        <button
-          type="button"
-          className="y-kpi-kartu"
-          onClick={() => onBukaMenu("keuangan")}
-        >
-          <div className="y-kpi-atas">
-            <span>{kpi.saldoKas.judul}</span>
-            <Wallet size={20} />
-          </div>
-          {kpi.saldoKas.cakupan.lengkap ? (
-            <>
-              <strong className="y-kpi-nilai">{formatRupiahSingkat(kpi.saldoKas.nilai)}</strong>
-              <span
-                className={`y-kpi-perubahan ${
-                  isAngka(kpi.saldoKas.selisihBulan) && kpi.saldoKas.selisihBulan < 0
-                    ? "y-teks-merah"
-                    : "y-teks-hijau"
-                }`}
-              >
-                Bulan ini:{" "}
-                {isAngka(kpi.saldoKas.selisihBulan)
-                  ? `${kpi.saldoKas.selisihBulan >= 0 ? "+" : ""}${formatRupiahSingkat(kpi.saldoKas.selisihBulan)} (${
-                      kpi.saldoKas.selisihBulan < 0 ? "defisit" : "surplus"
-                    })`
-                  : "Belum ada data"}
-              </span>
-              <span className="y-kpi-konteks">
-                {kpi.saldoKas.konteks} · {formatRupiah(kpi.saldoKas.nilai)}
-              </span>
-            </>
-          ) : kpi.saldoKas.subtotalTersedia ? (
-            <>
-              <strong className="y-kpi-nilai y-nilai-sebagian">
-                {formatRupiahSingkat(kpi.saldoKas.subtotalTersedia.saldoAkhir)}
-              </strong>
-              <span className="y-kpi-perubahan y-teks-kuning">
-                {kpi.saldoKas.subtotalTersedia.labelCakupan} (belum penuh)
-              </span>
-              <span className="y-kpi-konteks">
-                Belum masuk: {kpi.saldoKas.subtotalTersedia.sekolahKurang.join(", ")}
-              </span>
-            </>
-          ) : (
-            <>
-              <strong className="y-kpi-nilai y-nilai-sebagian">Belum ada data</strong>
-              <span className="y-kpi-konteks">{kpi.saldoKas.konteks}</span>
-            </>
-          )}
-        </button>
-      </section>
-
-      {/* 4. Panel Perlu perhatian (maks 3 temuan + jumlah sisa + Lihat semua) */}
-      <PanelPerhatian
-        peringatan={data.peringatan}
-        statusData={data.statusData}
-        batas={3}
-        onPilihAksi={onPilihAksiPeringatan}
-        onLihatSemua={onBukaNotifikasi}
-      />
-
-      {/* Mode Ringkas vs Lengkap */}
-      {modeTampilan === "ringkas" ? (
-        <section className="y-seksi" aria-label="Ringkasan tiga pertanyaan utama">
-          <div className="y-seksi-kepala">
-            <div>
-              <h2>Ringkasan cepat sebelum rapat</h2>
-              <p className="y-subjudul">
-                Jawaban langsung untuk tiga pertanyaan inti yayasan pada {data.filter.labelBulan}.
-              </p>
-            </div>
-            <button type="button" className="y-btn-sekunder" onClick={() => onUbahModeTampilan("lengkap")}>
-              Lihat grafik &amp; tabel lengkap
-            </button>
-          </div>
-          <div className="y-ringkas-grid">
-            <article className="y-ringkas-item">
-              <h3>1. Keuangan &amp; defisit kas</h3>
-              <p>{kesimpulanOtomatis.keuangan}</p>
-              <button type="button" className="y-btn-tautan" onClick={() => onBukaMenu("keuangan")}>
-                Buka rincian keuangan <ArrowRight size={15} />
-              </button>
-            </article>
-            <article className="y-ringkas-item">
-              <h3>2. Tunggakan SPP siswa</h3>
-              <p>{kesimpulanOtomatis.spp}</p>
-              <button type="button" className="y-btn-tautan" onClick={() => onBukaMenu("keuangan")}>
-                Buka rincian SPP <ArrowRight size={15} />
-              </button>
-            </article>
-            <article className="y-ringkas-item">
-              <h3>3. Perkembangan jumlah siswa</h3>
-              <p>{kesimpulanOtomatis.siswa}</p>
-              <button type="button" className="y-btn-tautan" onClick={() => onBukaMenu("siswa-guru")}>
-                Buka rincian siswa &amp; guru <ArrowRight size={15} />
-              </button>
-            </article>
-            <article className="y-ringkas-item">
-              <h3>4. Kehadiran &amp; akademik</h3>
-              <p>{kesimpulanOtomatis.akademik}</p>
-              <button type="button" className="y-btn-tautan" onClick={() => onBukaMenu("akademik")}>
-                Buka rincian akademik <ArrowRight size={15} />
-              </button>
-            </article>
-          </div>
-        </section>
-      ) : (
-        <>
-          {/* 5. Baris pertama visual: kiri lebih lebar (garis 5 tahun), kanan donat / perbandingan */}
-          <div className="y-baris-visual y-baris-visual-1">
-            <GrafikTrenSiswa
-              tren={grafik.trenSiswa}
-              daftarSekolah={daftarSekolah}
-              kesimpulan={kesimpulanOtomatis.siswa}
-              modeTunggal={modeTunggal}
-              onBukaRincian={() => onBukaMenu("siswa-guru")}
-            />
-            <GrafikPersebaranSiswa
-              persebaran={grafik.persebaranSiswa}
-              tahunAjaran={data.filter.tahunAjaran}
-              onPilihSekolah={onPilihSekolahDariGrafik}
-            />
-          </div>
-
-          {/* 6. Baris kedua visual: kiri pemasukan/pengeluaran, kanan status SPP */}
-          <div className="y-baris-visual y-baris-visual-2">
-            <GrafikKasBulanan
-              seri={grafik.kasBulanan}
-              ringkasanKas={kas}
-              tahunAjaran={data.filter.tahunAjaran}
-              kesimpulan={kesimpulanOtomatis.keuangan}
-              onBukaRincian={() => onBukaMenu("keuangan")}
-            />
-            <GrafikStatusSpp
-              spp={spp}
-              periodeLabel={data.filter.labelBulan}
-              kesimpulan={kesimpulanOtomatis.spp}
-              onBukaRincian={() => onBukaMenu("keuangan")}
-            />
-          </div>
-
-          {/* 7. Tabel Kondisi sekolah */}
-          <TabelKondisiSekolah
-            daftar={data.tabelSekolah}
-            periodeLabel={data.filter.labelBulan}
-            onLihatSekolah={onLihatSekolah}
-          />
-        </>
-      )}
+      {/* 5. Baris bawah ringkas: waktu pembaruan WIB + akses Bandingkan sekolah & Buka laporan */}
+      <footer className="y-dashboard-bawah">
+        <span className="y-waktu-update">Diperbarui {formatWaktuWib(data.diperbaruiTerakhir)}</span>
+        <div className="y-bawah-tautan">
+          <button type="button" className="y-btn-tautan" onClick={() => onBukaMenu("sekolah")}>
+            Bandingkan sekolah
+          </button>
+          <button type="button" className="y-btn-tautan" onClick={() => onBukaMenu("laporan")}>
+            <span>Buka laporan</span>
+            <ArrowRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </footer>
     </div>
   );
 }

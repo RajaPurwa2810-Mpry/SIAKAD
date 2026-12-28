@@ -1,5 +1,10 @@
 // Komponen antarmuka bersama untuk Dashboard Yayasan:
-// dialog aksesibel (Escape + kembalikan fokus), filter periode, panel peringatan, dan tabel kondisi sekolah.
+// - DialogAksesibel     : modal dengan dukungan tombol Escape dan pengembalian fokus
+// - BarFilterRingkas    : satu baris cakupan aktif + tombol Ubah filter
+// - DialogFilterPeriode : dialog Ubah filter dengan Terapkan, Batal, dan Atur ulang
+// - StatusDataBanner    : notifikasi galat, data kosong, data sebagian, keterbatasan sumber, atau memuat
+// - PanelPerhatian      : daftar peringatan prioritas berbasis sekolah unik
+// - TabelKondisiSekolah : tabel desktop + kartu mobile dengan opsi pengurutan
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -12,6 +17,7 @@ import {
   ArrowUpDown,
   Info,
   RefreshCw,
+  SlidersHorizontal,
 } from "lucide-react";
 import {
   formatAngka,
@@ -20,6 +26,35 @@ import {
   formatRupiahSingkat,
   isAngka,
 } from "./format.js";
+import { IstilahTooltip } from "./TooltipIstilah.jsx";
+
+const PRIORITAS_STATUS = {
+  "data-kurang": 0,
+  penting: 1,
+  "perlu-ditinjau": 2,
+  aman: 3,
+};
+
+function kelasBadgeStatus(status) {
+  if (status === "penting" || status === "data-kurang") return "y-badge-merah";
+  if (status === "perlu-ditinjau") return "y-badge-kuning";
+  return "y-badge-hijau";
+}
+
+function kelasWarnaSelisihKas(selisihKas) {
+  if (!isAngka(selisihKas)) return "y-teks-redup";
+  return selisihKas < 0 ? "y-teks-merah" : "y-teks-hijau";
+}
+
+function teksSelisihKasSingkat(selisihKas) {
+  if (!isAngka(selisihKas)) return "Belum tersedia";
+  const tanda = selisihKas > 0 ? "+" : "";
+  return `${tanda}${formatRupiahSingkat(selisihKas)}`;
+}
+
+// =========================================================================
+// 1. Dialog Modal Aksesibel
+// =========================================================================
 
 export function DialogAksesibel({ terbuka, judul, onTutup, children, lebar = "sedang" }) {
   const tombolTutupRef = useRef(null);
@@ -27,20 +62,23 @@ export function DialogAksesibel({ terbuka, judul, onTutup, children, lebar = "se
 
   useEffect(() => {
     if (!terbuka) return;
+
     fokusSebelumnyaRef.current = document.activeElement;
     const idTimer = setTimeout(() => {
       tombolTutupRef.current?.focus();
     }, 0);
-    const onKeyDown = (e) => {
+
+    const tanganiTombolKeyboard = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
         onTutup();
       }
     };
-    document.addEventListener("keydown", onKeyDown);
+
+    document.addEventListener("keydown", tanganiTombolKeyboard);
     return () => {
       clearTimeout(idTimer);
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", tanganiTombolKeyboard);
       if (fokusSebelumnyaRef.current && typeof fokusSebelumnyaRef.current.focus === "function") {
         fokusSebelumnyaRef.current.focus();
       }
@@ -81,284 +119,491 @@ export function DialogAksesibel({ terbuka, judul, onTutup, children, lebar = "se
   );
 }
 
-export function FilterPeriode({
+// =========================================================================
+// 2. Baris Ringkas Filter Aktif & Dialog "Ubah filter" (Terapkan / Batal / Atur ulang)
+// =========================================================================
+
+export function BarFilterRingkas({
   pilihan,
   filter,
-  onUbahFilter,
-  onAturUlang,
+  namaCakupan,
+  labelBulan,
+  onBukaFilter,
   pesanPenyesuaian,
   tampilkanSekolah = true,
   sedangMemuat = false,
 }) {
   if (!pilihan) return null;
-  const bulanTersedia = pilihan.bulanPerTahun?.[filter.tahunAjaran] || [];
-  const defaultFilter = pilihan.pilihanAwal;
-  const berubahDariDefault =
-    (tampilkanSekolah && filter.sekolah !== defaultFilter.sekolah) ||
-    filter.tahunAjaran !== defaultFilter.tahunAjaran ||
-    filter.bulan !== defaultFilter.bulan;
+
+  const teksSekolah =
+    namaCakupan ||
+    (filter.sekolah === "semua"
+      ? `Semua sekolah (${pilihan.sekolah.length})`
+      : pilihan.sekolah.find((s) => s.id === filter.sekolah)?.nama || filter.sekolah);
+
+  const teksBulan =
+    labelBulan ||
+    pilihan.bulanPerTahun?.[filter.tahunAjaran]?.find((b) => b.kode === filter.bulan)?.label ||
+    filter.bulan ||
+    "Belum ada bulan";
 
   return (
-    <section className="y-filter-bar" aria-label="Filter periode dan sekolah">
-      <div className="y-filter-grid">
+    <div className="y-filter-ringkas-wrap">
+      <div className="y-filter-ringkas">
+        <p className="y-filter-teks" aria-label="Filter laporan aktif">
+          {tampilkanSekolah && (
+            <>
+              <span>{teksSekolah}</span>
+              <span className="y-pemisah-garis" aria-hidden="true">/</span>
+            </>
+          )}
+          <span>{teksBulan}</span>
+          <span className="y-pemisah-garis" aria-hidden="true">/</span>
+          <span>Tahun ajaran {filter.tahunAjaran || "-"}</span>
+        </p>
+
+        <button
+          type="button"
+          className="y-btn-ubah-filter"
+          disabled={sedangMemuat}
+          onClick={onBukaFilter}
+        >
+          <SlidersHorizontal size={16} aria-hidden="true" />
+          <span>Ubah filter</span>
+        </button>
+      </div>
+
+      {pesanPenyesuaian && (
+        <p className="y-info-penyesuaian" role="status">
+          <Info size={17} aria-hidden="true" />
+          <span>{pesanPenyesuaian}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function DialogFilterPeriode({
+  terbuka,
+  pilihan,
+  filterAktif,
+  tampilkanSekolah = true,
+  onTerapkan,
+  onAturUlang,
+  onTutup,
+}) {
+  const [draf, setDraf] = useState(filterAktif);
+  const [catatanBulan, setCatatanBulan] = useState("");
+
+  useEffect(() => {
+    if (terbuka) {
+      setDraf({ ...filterAktif });
+      setCatatanBulan("");
+    }
+  }, [terbuka, filterAktif]);
+
+  if (!pilihan) return null;
+
+  const bulanTersedia = pilihan.bulanPerTahun?.[draf.tahunAjaran] || [];
+  const defaultFilter = pilihan.pilihanAwal;
+
+  function ubahTahunDraf(tahunBaru) {
+    const daftarBulanBaru = pilihan.bulanPerTahun?.[tahunBaru] || [];
+    const masihValid = daftarBulanBaru.some((b) => b.kode === draf.bulan);
+
+    if (!masihValid && daftarBulanBaru.length > 0) {
+      const mmLama = String(draf.bulan || "").split("-")[1];
+      const padanan = daftarBulanBaru.find((b) => b.kode.endsWith(`-${mmLama}`)) || daftarBulanBaru.at(-1);
+      setDraf((lama) => ({ ...lama, tahunAjaran: tahunBaru, bulan: padanan.kode }));
+      setCatatanBulan(
+        `Bulan sebelumnya tidak tersedia pada tahun ajaran ${tahunBaru}, otomatis disesuaikan ke ${padanan.label}.`,
+      );
+    } else {
+      setDraf((lama) => ({ ...lama, tahunAjaran: tahunBaru }));
+      setCatatanBulan("");
+    }
+  }
+
+  function tanganiSubmit(e) {
+    e.preventDefault();
+    onTerapkan(draf, catatanBulan);
+  }
+
+  function tanganiAturUlang() {
+    setCatatanBulan("");
+    onAturUlang();
+  }
+
+  const sudahDefault =
+    (!tampilkanSekolah || draf.sekolah === defaultFilter.sekolah) &&
+    draf.tahunAjaran === defaultFilter.tahunAjaran &&
+    draf.bulan === defaultFilter.bulan;
+
+  return (
+    <DialogAksesibel terbuka={terbuka} judul="Ubah filter laporan" onTutup={onTutup} lebar="sedang">
+      <form className="y-form-filter" onSubmit={tanganiSubmit}>
         {tampilkanSekolah && (
           <label className="y-field">
             <span>Sekolah</span>
             <select
               aria-label="Pilih sekolah"
-              value={filter.sekolah}
-              disabled={sedangMemuat}
-              onChange={(e) => onUbahFilter({ sekolah: e.target.value })}
+              value={draf.sekolah}
+              onChange={(e) => setDraf((lama) => ({ ...lama, sekolah: e.target.value }))}
             >
               <option value="semua">Semua sekolah ({pilihan.sekolah.length})</option>
-              {pilihan.sekolah.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.nama} ({s.jenjang})
+              {pilihan.sekolah.map((sekolah) => (
+                <option key={sekolah.id} value={sekolah.id}>
+                  {sekolah.nama} ({sekolah.jenjang})
                 </option>
               ))}
             </select>
           </label>
         )}
+
         <label className="y-field">
           <span>Tahun ajaran</span>
           <select
             aria-label="Pilih tahun ajaran"
-            value={filter.tahunAjaran}
-            disabled={sedangMemuat}
-            onChange={(e) => onUbahFilter({ tahunAjaran: e.target.value })}
+            value={draf.tahunAjaran}
+            onChange={(e) => ubahTahunDraf(e.target.value)}
           >
-            {pilihan.tahunAjaran.map((th) => (
-              <option key={th} value={th}>
-                {th}
+            {pilihan.tahunAjaran.map((tahun) => (
+              <option key={tahun} value={tahun}>
+                {tahun}
               </option>
             ))}
           </select>
         </label>
+
         <label className="y-field">
           <span>Bulan laporan</span>
           <select
             aria-label="Pilih bulan laporan"
-            value={filter.bulan}
-            disabled={sedangMemuat || !bulanTersedia.length}
-            onChange={(e) => onUbahFilter({ bulan: e.target.value })}
+            value={draf.bulan}
+            disabled={bulanTersedia.length === 0}
+            onChange={(e) => {
+              setCatatanBulan("");
+              setDraf((lama) => ({ ...lama, bulan: e.target.value }));
+            }}
           >
-            {bulanTersedia.map((b) => (
-              <option key={b.kode} value={b.kode}>
-                {b.label}
+            {bulanTersedia.map((item) => (
+              <option key={item.kode} value={item.kode}>
+                {item.label}
               </option>
             ))}
           </select>
         </label>
-        <div className="y-filter-aksi">
+
+        {catatanBulan && (
+          <p className="y-info-penyesuaian" role="status">
+            <Info size={17} aria-hidden="true" />
+            <span>{catatanBulan}</span>
+          </p>
+        )}
+
+        <div className="y-dialog-aksi">
           <button
             type="button"
-            className="y-btn-sekunder"
-            onClick={onAturUlang}
-            disabled={!berubahDariDefault && !pesanPenyesuaian}
+            className="y-btn-tautan"
+            disabled={sudahDefault}
+            onClick={tanganiAturUlang}
           >
-            <RotateCcw size={18} />
+            <RotateCcw size={16} aria-hidden="true" />
             Atur ulang
           </button>
+
+          <div className="y-dialog-aksi-kanan">
+            <button type="button" className="y-btn-sekunder" onClick={onTutup}>
+              Batal
+            </button>
+            <button type="submit" className="y-btn-utama">
+              Terapkan
+            </button>
+          </div>
         </div>
-      </div>
-      {pesanPenyesuaian && (
-        <p className="y-info-penyesuaian" role="status">
-          <Info size={18} />
-          <span>{pesanPenyesuaian}</span>
-        </p>
-      )}
-    </section>
+      </form>
+    </DialogAksesibel>
   );
 }
 
-export function StatusDataBanner({ data, galat, sedangMemuat, onCobaLagi }) {
+// =========================================================================
+// 3. Banner Status Data (Galat, Kosong, Sebagian, Keterbatasan Sumber, Memuat)
+// =========================================================================
+
+export function StatusDataBanner({ data, galat, sedangMemuat, onCobaLagi, onBukaFilter }) {
   if (galat) {
     return (
       <div className="y-banner y-banner-merah" role="alert">
-        <AlertCircle size={22} />
+        <AlertCircle size={22} aria-hidden="true" />
         <div className="y-banner-isi">
-          <strong>Gagal memuat data Yayasan</strong>
+          <strong>Laporan belum bisa dimuat</strong>
           <p>{galat}</p>
         </div>
         {onCobaLagi && (
           <button type="button" className="y-btn-utama" onClick={onCobaLagi}>
-            <RefreshCw size={18} />
+            <RefreshCw size={17} aria-hidden="true" />
             Coba lagi
           </button>
         )}
       </div>
     );
   }
+
   if (!data) return null;
 
+  const blok = [];
+
   if (data.statusData === "kosong") {
-    return (
-      <div className="y-banner y-banner-kuning" role="status">
-        <AlertTriangle size={22} />
+    blok.push(
+      <div key="kosong" className="y-banner y-banner-kuning" role="status">
+        <AlertTriangle size={22} aria-hidden="true" />
         <div className="y-banner-isi">
           <strong>Belum ada laporan bulanan pada periode ini</strong>
           <p>
-            Data kas, SPP, dan akademik untuk {data.filter.namaCakupan} pada {data.filter.labelBulan} belum
-            tersedia. Nilai tidak ditampilkan sebagai nol agar tidak menyesatkan.
+            Data kas, SPP, dan akademik untuk {data.filter.namaCakupan} pada {data.filter.labelBulan || "periode ini"}{" "}
+            belum tersedia. Kondisi aman tidak disimpulkan dari data kosong.
           </p>
         </div>
-      </div>
+        {onBukaFilter && (
+          <button type="button" className="y-btn-sekunder" onClick={onBukaFilter}>
+            Pilih periode lain
+          </button>
+        )}
+      </div>,
     );
-  }
-
-  if (data.statusData === "sebagian") {
-    const bagian = [];
-    if (!data.cakupan.kas.lengkap)
-      bagian.push(`Keuangan (${data.cakupan.kas.label}; belum masuk: ${data.cakupan.kas.sekolahKurang.join(", ")})`);
-    if (!data.cakupan.spp.lengkap)
-      bagian.push(`SPP (${data.cakupan.spp.label}; belum masuk: ${data.cakupan.spp.sekolahKurang.join(", ")})`);
-    if (!data.cakupan.akademik.lengkap)
-      bagian.push(
-        `Akademik (${data.cakupan.akademik.label}; belum masuk: ${data.cakupan.akademik.sekolahKurang.join(", ")})`,
+  } else if (data.statusData === "sebagian") {
+    const rincianKurang = [];
+    if (!data.cakupan.kas.lengkap) {
+      rincianKurang.push(
+        `Kas: ${data.cakupan.kas.label} (belum masuk: ${data.cakupan.kas.sekolahKurang.join(", ")})`,
       );
-    return (
-      <div className="y-banner y-banner-kuning" role="status">
-        <AlertTriangle size={22} />
+    }
+    if (!data.cakupan.spp.lengkap) {
+      rincianKurang.push(
+        `SPP: ${data.cakupan.spp.label} (belum masuk: ${data.cakupan.spp.sekolahKurang.join(", ")})`,
+      );
+    }
+    if (!data.cakupan.akademik.lengkap) {
+      rincianKurang.push(
+        `Akademik: ${data.cakupan.akademik.label} (belum masuk: ${data.cakupan.akademik.sekolahKurang.join(", ")})`,
+      );
+    }
+    blok.push(
+      <div key="sebagian" className="y-banner y-banner-kuning" role="status">
+        <AlertTriangle size={22} aria-hidden="true" />
         <div className="y-banner-isi">
           <strong>Sebagian laporan sekolah belum lengkap</strong>
           <p>
-            {bagian.join(" · ")}. Total gabungan penuh disembunyikan agar tidak keliru dibaca sebagai 0 rupiah atau
-            cakupan penuh.
+            {rincianKurang.join(" · ")}. Total gabungan penuh tidak ditampilkan untuk bagian yang belum lengkap agar
+            tidak terbaca sebagai Rp0.
           </p>
         </div>
-      </div>
+      </div>,
+    );
+  }
+
+  if (Array.isArray(data.catatanSumber) && data.catatanSumber.length > 0) {
+    blok.push(
+      <div key="sumber" className="y-banner y-banner-netral" role="status">
+        <Info size={20} aria-hidden="true" />
+        <div className="y-banner-isi">
+          <strong>Keterbatasan data operasional</strong>
+          <p>{data.catatanSumber.join(" ")}</p>
+        </div>
+      </div>,
     );
   }
 
   if (sedangMemuat) {
-    return (
-      <div className="y-banner y-banner-biru" role="status" aria-live="polite">
-        <RefreshCw size={18} className="y-putar" />
-        <span>Memperbarui data sesuai filter baru…</span>
-      </div>
+    blok.push(
+      <div key="memuat" className="y-banner y-banner-aksen" role="status" aria-live="polite">
+        <RefreshCw size={17} className="y-putar" aria-hidden="true" />
+        <span>Memperbarui laporan sesuai filter terbaru…</span>
+      </div>,
     );
   }
 
-  return null;
+  return blok.length > 0 ? <div className="y-banner-stack">{blok}</div> : null;
+}
+
+// =========================================================================
+// 4. Panel Peringatan "Perlu Perhatian" (Berbasis Sekolah Unik, Tanpa Tombol Berulang)
+// =========================================================================
+
+function renderJudulTemuan(item, tampilkanTooltip) {
+  const teks = item.judulRingkas || item.judul;
+  if (item.kategori === "keuangan" && /^Defisit\b/i.test(teks)) {
+    return (
+      <>
+        <IstilahTooltip kunci="defisit-kas" aktif={tampilkanTooltip}>
+          Defisit
+        </IstilahTooltip>
+        {teks.slice(7)}
+      </>
+    );
+  }
+  if (item.kategori === "spp" && /menunggak\s+SPP/i.test(teks)) {
+    const bagian = teks.split(/menunggak\s+SPP/i);
+    return (
+      <>
+        {bagian[0]}
+        <IstilahTooltip kunci="menunggak" aktif={tampilkanTooltip}>
+          menunggak
+        </IstilahTooltip>{" "}
+        <IstilahTooltip kunci="spp" aktif={tampilkanTooltip}>
+          SPP
+        </IstilahTooltip>
+        {bagian[1] || ""}
+      </>
+    );
+  }
+  return teks;
 }
 
 export function PanelPerhatian({
   peringatan = [],
+  ringkasanPeringatan,
   statusData = "lengkap",
+  galat = "",
   batas = 3,
+  tampilkanTooltip = true,
   onPilihAksi,
   onLihatSemua,
-  judul = "Perlu perhatian",
-  subjudul,
+  onBukaFilter,
+  judulKustom,
+  idPrefix = "aksi-perhatian",
 }) {
-  const ditampilkan = batas ? peringatan.slice(0, batas) : peringatan;
-  const sisa = Math.max(0, peringatan.length - ditampilkan.length);
+  const daftarDitampilkan = batas > 0 ? peringatan.slice(0, batas) : peringatan;
+  const jumlahSisa = Math.max(0, peringatan.length - daftarDitampilkan.length);
+  const jumlahSekolahUnik =
+    ringkasanPeringatan?.jumlahSekolahTerdampak ?? new Set(peringatan.map((p) => p.sekolahId)).size;
+
+  // Judul berbasis jumlah sekolah unik + jumlah temuan bila berbeda
+  let judul = judulKustom;
+  if (!judul) {
+    if (galat || statusData === "kosong") {
+      judul = "Perlu perhatian";
+    } else if (peringatan.length === 0) {
+      judul = "Perlu perhatian";
+    } else if (peringatan.length > jumlahSekolahUnik) {
+      judul = `${jumlahSekolahUnik} sekolah perlu perhatian (${peringatan.length} temuan)`;
+    } else {
+      judul = `${jumlahSekolahUnik} sekolah perlu perhatian`;
+    }
+  }
 
   return (
-    <section className="y-seksi y-panel-perhatian" aria-label={judul}>
-      <div className="y-seksi-kepala">
-        <div>
-          <h2>{judul}</h2>
-          <p className="y-subjudul">
-            {subjudul ||
-              "Diurutkan dari kondisi paling penting per sekolah (tidak tertutup oleh total gabungan yayasan)."}
-          </p>
-        </div>
-        {peringatan.length > 0 && onLihatSemua && (
+    <section className="y-kartu y-panel-perhatian" aria-label={judul}>
+      <div className="y-perhatian-kepala">
+        <h2>{judul}</h2>
+        {jumlahSisa > 0 && onLihatSemua && (
           <button type="button" className="y-btn-tautan" onClick={onLihatSemua}>
-            {sisa > 0 ? `Lihat semua (${peringatan.length} temuan)` : `Lihat semua (${peringatan.length})`}
+            Lihat semua ({peringatan.length} temuan)
           </button>
         )}
       </div>
 
-      {!peringatan.length ? (
-        <div className="y-aman-kotak" role="status">
-          <CheckCircle2 size={22} />
-          <div>
-            <strong>
-              {statusData === "lengkap"
-                ? "Tidak ada peringatan pada periode ini"
-                : "Belum ada data untuk diperiksa"}
-            </strong>
-            <p>
-              {statusData === "lengkap"
-                ? "Seluruh sekolah pada cakupan ini memiliki data lengkap serta berada dalam batas ambang simulasi."
-                : "Laporan bulanan belum tersedia pada pilihan ini."}
-            </p>
-          </div>
+      {galat ? (
+        <div className="y-perhatian-status" role="status">
+          <p>Peringatan belum dapat diperiksa karena laporan gagal dimuat. Gunakan tombol Coba lagi di atas.</p>
+        </div>
+      ) : statusData === "kosong" ? (
+        <div className="y-perhatian-status" role="status">
+          <p>
+            Belum ada laporan bulanan untuk diperiksa pada periode ini. Kondisi aman belum dapat disimpulkan.
+          </p>
+          {onBukaFilter && (
+            <button type="button" className="y-btn-sekunder" onClick={onBukaFilter}>
+              Ubah periode
+            </button>
+          )}
+        </div>
+      ) : peringatan.length === 0 ? (
+        <div className="y-aman-baris" role="status">
+          <CheckCircle2 size={20} aria-hidden="true" />
+          <span>Tidak ada indikator yang melewati batas peringatan.</span>
         </div>
       ) : (
-        <div className="y-daftar-perhatian">
-          {ditampilkan.map((p) => (
-            <article
-              key={p.id}
-              className={`y-item-perhatian y-tingkat-${p.tingkat}`}
-            >
-              <div className="y-item-perhatian-kiri">
-                <div className="y-baris-badge">
-                  <span className={`y-badge y-badge-${p.tingkat === "tinggi" ? "merah" : "kuning"}`}>
-                    {p.tingkat === "tinggi" ? <AlertCircle size={15} /> : <AlertTriangle size={15} />}
-                    {p.tingkat === "tinggi" ? "Penting" : "Perlu ditinjau"}
-                  </span>
-                  <span className="y-meta-label">{p.sekolahNama}</span>
-                  <span className="y-meta-label">· {p.periodeLabel}</span>
+        <ul className="y-daftar-perhatian-v2">
+          {daftarDitampilkan.map((item, indeks) => {
+            const sorotUtama = indeks === 0 && item.tingkat === "tinggi";
+            const idTombol = `${idPrefix}-${item.id}`;
+            return (
+              <li
+                key={item.id}
+                className={`y-baris-perhatian ${sorotUtama ? "y-baris-mendesak" : ""}`}
+              >
+                <div className="y-baris-perhatian-isi">
+                  <div className="y-baris-perhatian-meta">
+                    {sorotUtama && (
+                      <span className="y-penanda-mendesak">
+                        <AlertCircle size={15} aria-hidden="true" />
+                        Prioritas utama
+                      </span>
+                    )}
+                    <span className={sorotUtama ? "y-unit-mendesak" : "y-unit-biasa"}>
+                      {item.sekolahNama}
+                    </span>
+                    <span className="y-periode-kecil">· {item.periodeLabel}</span>
+                  </div>
+                  <h3 className={sorotUtama ? "y-temuan-utama" : "y-temuan-biasa"}>
+                    {renderJudulTemuan(item, tampilkanTooltip)}
+                  </h3>
+                  <p className="y-temuan-detail">{item.penjelasan}</p>
                 </div>
-                <h3>{p.judul}</h3>
-                <p>{p.penjelasan}</p>
-              </div>
-              <div className="y-item-perhatian-kanan">
-                <strong className="y-angka-perhatian">{p.angkaUtama}</strong>
-                <button
-                  type="button"
-                  className={p.tingkat === "tinggi" ? "y-btn-utama" : "y-btn-sekunder"}
-                  onClick={() => onPilihAksi(p)}
-                >
-                  {p.labelAksi}
-                  <ArrowRight size={17} />
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
 
-      {sisa > 0 && onLihatSemua && (
-        <div className="y-perhatian-kaki">
-          <span>Masih ada {sisa} temuan lain pada periode ini.</span>
-          <button type="button" className="y-btn-tautan" onClick={onLihatSemua}>
-            Tampilkan semua peringatan
-          </button>
-        </div>
+                <div className="y-baris-perhatian-aksi">
+                  <button
+                    id={idTombol}
+                    type="button"
+                    className={sorotUtama ? "y-btn-utama" : "y-btn-aksi-tautan"}
+                    onClick={() => onPilihAksi(item, idTombol)}
+                  >
+                    <span>{item.labelAksi}</span>
+                    {!sorotUtama && <ArrowRight size={17} aria-hidden="true" />}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </section>
   );
 }
 
+// =========================================================================
+// 5. Tabel Kondisi Sekolah (Desktop & Kartu Mobile, Dipakai di Data Sekolah)
+// =========================================================================
+
 export function TabelKondisiSekolah({ daftar = [], periodeLabel, onLihatSekolah }) {
-  const [urut, setUrut] = useState("default");
+  const [urutan, setUrutan] = useState("default");
 
-  const terurut = useMemo(() => {
+  const daftarTerurut = useMemo(() => {
     const salinan = [...daftar];
-    const prioritasStatus = { "data-kurang": 0, penting: 1, "perlu-ditinjau": 2, aman: 3 };
-    if (urut === "perhatian") {
-      salinan.sort((a, b) => (prioritasStatus[a.status] ?? 9) - (prioritasStatus[b.status] ?? 9));
-    } else if (urut === "kas-terendah") {
-      salinan.sort((a, b) => (a.selisihKas ?? Infinity) - (b.selisihKas ?? Infinity));
-    } else if (urut === "kehadiran-terendah") {
-      salinan.sort((a, b) => (a.kehadiranPersen ?? Infinity) - (b.kehadiranPersen ?? Infinity));
-    } else if (urut === "tunggakan-terbesar") {
-      salinan.sort((a, b) => (b.menunggakRupiah ?? -1) - (a.menunggakRupiah ?? -1));
-    } else if (urut === "siswa-terbanyak") {
-      salinan.sort((a, b) => (b.siswa ?? -1) - (a.siswa ?? -1));
-    }
-    return salinan;
-  }, [daftar, urut]);
 
-  const kelasBadge = (st) => {
-    if (st === "penting" || st === "data-kurang") return "y-badge-merah";
-    if (st === "perlu-ditinjau") return "y-badge-kuning";
-    return "y-badge-hijau";
-  };
+    switch (urutan) {
+      case "perhatian":
+        salinan.sort((a, b) => (PRIORITAS_STATUS[a.status] ?? 9) - (PRIORITAS_STATUS[b.status] ?? 9));
+        break;
+      case "kas-terendah":
+        salinan.sort((a, b) => (a.selisihKas ?? Infinity) - (b.selisihKas ?? Infinity));
+        break;
+      case "kehadiran-terendah":
+        salinan.sort((a, b) => (a.kehadiranPersen ?? Infinity) - (b.kehadiranPersen ?? Infinity));
+        break;
+      case "tunggakan-terbesar":
+        salinan.sort((a, b) => (b.menunggakRupiah ?? -1) - (a.menunggakRupiah ?? -1));
+        break;
+      case "siswa-terbanyak":
+        salinan.sort((a, b) => (b.siswa ?? -1) - (a.siswa ?? -1));
+        break;
+      default:
+        break;
+    }
+
+    return salinan;
+  }, [daftar, urutan]);
 
   return (
     <section className="y-seksi" aria-label="Kondisi sekolah">
@@ -366,15 +611,20 @@ export function TabelKondisiSekolah({ daftar = [], periodeLabel, onLihatSekolah 
         <div>
           <h2>Kondisi sekolah</h2>
           <p className="y-subjudul">
-            Ringkasan operasional per sekolah pada {periodeLabel}. Tabel ini untuk pengecekan cepat, bukan peringkat
-            mutu antar jenjang.
+            Pada {periodeLabel}, perubahan kehadiran ditampilkan dalam poin persentase (pp) dibanding bulan sebelumnya.
+            Selisih kas adalah pemasukan dikurangi pengeluaran.
           </p>
         </div>
+
         <label className="y-sort-wrap">
-          <ArrowUpDown size={17} />
+          <ArrowUpDown size={17} aria-hidden="true" />
           <span>Urutkan</span>
-          <select aria-label="Urutkan tabel kondisi sekolah" value={urut} onChange={(e) => setUrut(e.target.value)}>
-            <option value="default">Urutan yayasan (SMK–SD)</option>
+          <select
+            aria-label="Urutkan tabel kondisi sekolah"
+            value={urutan}
+            onChange={(e) => setUrutan(e.target.value)}
+          >
+            <option value="default">Urutan yayasan</option>
             <option value="perhatian">Perlu perhatian dulu</option>
             <option value="kas-terendah">Selisih kas terendah</option>
             <option value="kehadiran-terendah">Kehadiran terendah</option>
@@ -384,114 +634,113 @@ export function TabelKondisiSekolah({ daftar = [], periodeLabel, onLihatSekolah 
         </label>
       </div>
 
-      {/* Tabel desktop */}
       <div className="y-tabel-desktop">
-        <table className="y-tabel">
-          <thead>
-            <tr>
-              <th>Sekolah</th>
-              <th className="y-kanan">Siswa</th>
-              <th className="y-kanan">Guru</th>
-              <th className="y-kanan">Kehadiran</th>
-              <th className="y-kanan">Selisih kas</th>
-              <th>Status &amp; alasan</th>
-              <th className="y-kanan">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {terurut.map((s) => (
-              <tr key={s.id}>
-                <td>
-                  <strong>{s.nama}</strong>
-                  <small>{s.jenjang} · {formatAngka(s.rombel)} rombel</small>
-                </td>
-                <td className="y-kanan y-angka">{formatAngka(s.siswa)}</td>
-                <td className="y-kanan y-angka">{formatAngka(s.guru)}</td>
-                <td className="y-kanan y-angka">
-                  {formatPersen(s.kehadiranPersen)}
-                  {isAngka(s.kehadiranDeltaPp) && (
-                    <small className={s.kehadiranDeltaPp < -2 ? "y-teks-kuning" : ""}>
-                      {s.kehadiranDeltaPp > 0 ? "+" : ""}
-                      {s.kehadiranDeltaPp.toFixed(1).replace(".", ",")} pp
-                    </small>
-                  )}
-                </td>
-                <td className="y-kanan y-angka">
-                  <span
-                    className={
-                      !isAngka(s.selisihKas)
-                        ? "y-teks-redup"
-                        : s.selisihKas < 0
-                          ? "y-teks-merah"
-                          : "y-teks-hijau"
-                    }
-                  >
-                    {isAngka(s.selisihKas)
-                      ? `${s.selisihKas > 0 ? "+" : ""}${formatRupiahSingkat(s.selisihKas)}`
-                      : "Belum tersedia"}
-                  </span>
-                  {isAngka(s.selisihKas) && <small>{formatRupiah(s.selisihKas)}</small>}
-                </td>
-                <td>
-                  <span className={`y-badge ${kelasBadge(s.status)}`}>{s.labelStatus}</span>
-                  <small className="y-alasan-tabel">{s.alasanStatus}</small>
-                </td>
-                <td className="y-kanan">
-                  <button
-                    type="button"
-                    className="y-btn-sekunder y-btn-padat"
-                    onClick={() => onLihatSekolah(s.id)}
-                  >
-                    Lihat sekolah
-                  </button>
-                </td>
+        <div className="y-tabel-bungkus">
+          <table className="y-tabel">
+            <thead>
+              <tr>
+                <th>Sekolah</th>
+                <th className="y-kanan">Siswa</th>
+                <th className="y-kanan">Guru</th>
+                <th className="y-kanan">Kehadiran</th>
+                <th className="y-kanan">Selisih kas</th>
+                <th>Status &amp; alasan</th>
+                <th className="y-kanan">Aksi</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {daftarTerurut.map((sekolah) => (
+                <tr key={sekolah.id}>
+                  <td>
+                    <strong>{sekolah.nama}</strong>
+                    <small>
+                      {sekolah.jenjang} · {formatAngka(sekolah.rombel)} rombel
+                    </small>
+                  </td>
+                  <td className="y-kanan y-angka">{formatAngka(sekolah.siswa)}</td>
+                  <td className="y-kanan y-angka">{formatAngka(sekolah.guru)}</td>
+                  <td className="y-kanan y-angka">
+                    {formatPersen(sekolah.kehadiranPersen)}
+                    {isAngka(sekolah.kehadiranDeltaPp) && (
+                      <small className={sekolah.kehadiranDeltaPp < -2 ? "y-teks-kuning" : ""}>
+                        {sekolah.kehadiranDeltaPp > 0 ? "+" : ""}
+                        {sekolah.kehadiranDeltaPp.toFixed(1).replace(".", ",")} pp
+                      </small>
+                    )}
+                  </td>
+                  <td className="y-kanan y-angka">
+                    <span className={kelasWarnaSelisihKas(sekolah.selisihKas)}>
+                      {teksSelisihKasSingkat(sekolah.selisihKas)}
+                    </span>
+                    {isAngka(sekolah.selisihKas) && <small>{formatRupiah(sekolah.selisihKas)}</small>}
+                  </td>
+                  <td>
+                    <span className={`y-badge ${kelasBadgeStatus(sekolah.status)}`}>
+                      {sekolah.labelStatus}
+                    </span>
+                    <small className="y-alasan-tabel">{sekolah.alasanStatus}</small>
+                  </td>
+                  <td className="y-kanan">
+                    <button
+                      type="button"
+                      className="y-btn-sekunder y-btn-padat"
+                      onClick={() => onLihatSekolah(sekolah.id)}
+                    >
+                      Lihat sekolah
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {/* Daftar kartu mobile (tanpa scroll horizontal halaman) */}
       <div className="y-daftar-mobile">
-        {terurut.map((s) => (
-          <article key={s.id} className="y-kartu-sekolah-hp">
+        {daftarTerurut.map((sekolah) => (
+          <article key={sekolah.id} className="y-kartu-sekolah-hp">
             <div className="y-hp-kepala">
               <div>
-                <h3>{s.nama}</h3>
-                <small>{s.jenjang} · {formatAngka(s.rombel)} rombel</small>
+                <h3>{sekolah.nama}</h3>
+                <small>
+                  {sekolah.jenjang} · {formatAngka(sekolah.rombel)} rombel
+                </small>
               </div>
-              <span className={`y-badge ${kelasBadge(s.status)}`}>{s.labelStatus}</span>
+              <span className={`y-badge ${kelasBadgeStatus(sekolah.status)}`}>
+                {sekolah.labelStatus}
+              </span>
             </div>
-            <p className="y-hp-alasan">{s.alasanStatus}</p>
+
+            <p className="y-hp-alasan">{sekolah.alasanStatus}</p>
+
             <dl className="y-hp-metrik">
               <div>
                 <dt>Siswa</dt>
-                <dd>{formatAngka(s.siswa)}</dd>
+                <dd>{formatAngka(sekolah.siswa)}</dd>
               </div>
               <div>
                 <dt>Guru</dt>
-                <dd>{formatAngka(s.guru)}</dd>
+                <dd>{formatAngka(sekolah.guru)}</dd>
               </div>
               <div>
                 <dt>Kehadiran</dt>
-                <dd>{formatPersen(s.kehadiranPersen)}</dd>
+                <dd>{formatPersen(sekolah.kehadiranPersen)}</dd>
               </div>
               <div>
                 <dt>Selisih kas</dt>
-                <dd className={isAngka(s.selisihKas) && s.selisihKas < 0 ? "y-teks-merah" : "y-teks-hijau"}>
-                  {isAngka(s.selisihKas)
-                    ? `${s.selisihKas > 0 ? "+" : ""}${formatRupiahSingkat(s.selisihKas)}`
-                    : "Belum tersedia"}
+                <dd className={kelasWarnaSelisihKas(sekolah.selisihKas)}>
+                  {teksSelisihKasSingkat(sekolah.selisihKas)}
                 </dd>
               </div>
             </dl>
+
             <button
               type="button"
               className="y-btn-sekunder y-penuh"
-              onClick={() => onLihatSekolah(s.id)}
+              onClick={() => onLihatSekolah(sekolah.id)}
             >
               Lihat sekolah
-              <ArrowRight size={17} />
+              <ArrowRight size={17} aria-hidden="true" />
             </button>
           </article>
         ))}

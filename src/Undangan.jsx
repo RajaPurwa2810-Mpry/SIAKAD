@@ -1,12 +1,42 @@
+// Komponen pengelolaan keanggotaan kelas dan undangan kode/QR.
+// Terdiri dari: Daftar (tab Siswa), Tambah (tambah siswa manual), Undang (buat QR), dan Gabung (pindai/input kode).
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Camera, Copy, Download, Search, UserPlus, QrCode } from "lucide-react";
 import { members, groupOf } from "./sekolah.js";
 import qrcode from "qrcode-generator";
 import jsQR from "jsqr";
+
+const PILIHAN_DURASI_MENIT = [1, 5, 10, 15, 30, 60];
+const POLA_KODE_UNDANGAN = /^[A-HJ-NP-Z2-9]{8}$/;
+
+/**
+ * Memindai kode QR dari elemen video kamera atau gambar (ImageBitmap) menggunakan kanvas dan jsQR.
+ */
+function bacaKodeQrDariSumber(sumberGambar, lebar, tinggi) {
+  const skala = Math.min(1, 1200 / Math.max(lebar, tinggi));
+  const kanvas = document.createElement("canvas");
+  kanvas.width = lebar * skala;
+  kanvas.height = tinggi * skala;
+
+  const konteks = kanvas.getContext("2d");
+  konteks.drawImage(sumberGambar, 0, 0, kanvas.width, kanvas.height);
+
+  const dataGambar = konteks.getImageData(0, 0, kanvas.width, kanvas.height);
+  return jsQR(dataGambar.data, dataGambar.width, dataGambar.height)?.data;
+}
+
+/**
+ * Menampilkan daftar anggota kelas (siswa rombel dan siswa tambahan) beserta tombol kelola untuk guru.
+ */
 export function Daftar({ s, c, open }) {
-  const [term, setTerm] = useState("");
-  const all = members(s, c);
-  const found = all.filter((n) => n.toLowerCase().includes(term.trim().toLowerCase()));
+  const [kataCari, setKataCari] = useState("");
+
+  const semuaAnggota = members(s, c);
+  const kataBersih = kataCari.trim().toLowerCase();
+  const anggotaCocok = semuaAnggota.filter((nama) => nama.toLowerCase().includes(kataBersih));
+  const anggotaRombel = groupOf(s, c.group)?.students ?? [];
+
   return (
     <>
       <div className="tools wrap">
@@ -16,10 +46,11 @@ export function Daftar({ s, c, open }) {
             type="search"
             aria-label="Cari anggota"
             placeholder="Cari anggota..."
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
+            value={kataCari}
+            onChange={(e) => setKataCari(e.target.value)}
           />
         </label>
+
         {!c.archived && (
           <>
             <button className="outline" onClick={() => open("tambah")}>
@@ -33,20 +64,25 @@ export function Daftar({ s, c, open }) {
           </>
         )}
       </div>
+
       <section className="panel">
         <div className="entry">
-          <strong>{all.length} siswa</strong>
+          <strong>{semuaAnggota.length} siswa</strong>
           <small>{c.group ? "Anggota rombel masuk otomatis." : "Kelas mandiri"}</small>
         </div>
-        {found.map((n) => (
-          <div className="entry" key={n}>
-            {n}
-            <small className="end">{groupOf(s, c.group)?.students.includes(n) ? "Rombel" : "Tambahan"}</small>
+
+        {anggotaCocok.map((namaSiswa) => (
+          <div className="entry" key={namaSiswa}>
+            {namaSiswa}
+            <small className="end">
+              {anggotaRombel.includes(namaSiswa) ? "Rombel" : "Tambahan"}
+            </small>
           </div>
         ))}
-        {!found.length && (
+
+        {anggotaCocok.length === 0 && (
           <p className="empty">
-            {all.length
+            {semuaAnggota.length
               ? "Nama tidak ditemukan."
               : "Belum ada anggota. Tambahkan siswa atau bagikan kode kelas."}
           </p>
@@ -55,16 +91,27 @@ export function Daftar({ s, c, open }) {
     </>
   );
 }
+
+/**
+ * Modal untuk guru menambahkan siswa lintas rombel ke dalam kelas aktif tanpa mengubah rombel asalnya.
+ */
 export function Tambah({ s, c, send, busy }) {
-  const [term, setTerm] = useState("");
-  const enrolled = new Set(members(s, c));
-  const list = s.groups
-    .flatMap((g) => g.students.map((name) => ({ name, group: g.name })))
-    .filter((p) => (p.name + " " + p.group).toLowerCase().includes(term.trim().toLowerCase()));
-  list.sort((a, b) => Number(enrolled.has(a.name)) - Number(enrolled.has(b.name)));
+  const [kataCari, setKataCari] = useState("");
+
+  const sudahTerdaftar = new Set(members(s, c));
+  const kataBersih = kataCari.trim().toLowerCase();
+
+  const daftarKandidat = s.groups
+    .flatMap((rombel) => rombel.students.map((name) => ({ name, group: rombel.name })))
+    .filter((siswa) => `${siswa.name} ${siswa.group}`.toLowerCase().includes(kataBersih));
+
+  // Urutkan siswa yang belum masuk di bagian atas agar mudah dipilih
+  daftarKandidat.sort((a, b) => Number(sudahTerdaftar.has(a.name)) - Number(sudahTerdaftar.has(b.name)));
+
   return (
     <>
       <p>{c.name} · Rombel asal siswa tetap sama.</p>
+
       <label className="search full">
         <Search />
         <input
@@ -72,106 +119,129 @@ export function Tambah({ s, c, send, busy }) {
           type="search"
           aria-label="Cari siswa"
           placeholder="Cari nama atau rombel..."
-          value={term}
-          onChange={(e) => setTerm(e.target.value)}
+          value={kataCari}
+          onChange={(e) => setKataCari(e.target.value)}
         />
       </label>
+
       <div className="candidates">
-        {list.map((p) => (
-          <div className="entry" key={p.name}>
+        {daftarKandidat.map((siswa) => (
+          <div className="entry" key={siswa.name}>
             <div>
-              {p.name}
-              <small>{p.group}</small>
+              {siswa.name}
+              <small>{siswa.group}</small>
             </div>
-            {enrolled.has(p.name) ? (
+
+            {sudahTerdaftar.has(siswa.name) ? (
               <small>Sudah masuk</small>
             ) : (
               <button
                 disabled={busy}
                 className="outline"
-                onClick={() => send({ action: "tambah", course: c.id, name: p.name })}
+                onClick={() => send({ action: "tambah", course: c.id, name: siswa.name })}
               >
                 Tambah
               </button>
             )}
           </div>
         ))}
-        {!list.length && <p>Siswa tidak ditemukan. Pastikan operator sudah mendaftarkannya.</p>}
+
+        {daftarKandidat.length === 0 && (
+          <p>Siswa tidak ditemukan. Pastikan operator sudah mendaftarkannya.</p>
+        )}
       </div>
     </>
   );
 }
+
+/**
+ * Modal untuk guru membuat, menyalin, mengunduh gambar QR, dan menutup kode undangan kelas.
+ */
 export function Undang({ c, send, busy, offset }) {
-  const [now, setNow] = useState(Date.now());
-  const [copied, setCopied] = useState("");
+  const [waktuSekarang, setWaktuSekarang] = useState(Date.now());
+  const [pesanSalin, setPesanSalin] = useState("");
+
+  // Perbarui hitung mundur sisa waktu undangan setiap 0,5 detik
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(t);
+    const idTimer = setInterval(() => setWaktuSekarang(Date.now()), 500);
+    return () => clearInterval(idTimer);
   }, []);
-  const code = c.invite?.code;
-  const img = useMemo(() => {
-    if (!code) return "";
+
+  const kodeUndangan = c.invite?.code;
+
+  // Buat gambar data URL QR hanya ketika kode undangan berubah
+  const gambarQr = useMemo(() => {
+    if (!kodeUndangan) return "";
     const qr = qrcode(0, "M");
-    qr.addData(code, "Alphanumeric");
+    qr.addData(kodeUndangan, "Alphanumeric");
     qr.make();
     return qr.createDataURL(10, 40);
-  }, [code]);
-  const seconds = Math.max(
+  }, [kodeUndangan]);
+
+  const sisaDetik = Math.max(
     0,
-    Math.ceil(((c.invite?.expires ?? 0) - Math.max(now, Date.now()) - offset) / 1000),
+    Math.ceil(((c.invite?.expires ?? 0) - Math.max(waktuSekarang, Date.now()) - offset) / 1000),
   );
-  const clock = [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
+
+  const menit = String(Math.floor(sisaDetik / 60)).padStart(2, "0");
+  const detik = String(sisaDetik % 60).padStart(2, "0");
+  const teksSisaWaktu = `${menit}:${detik}`;
+
+  async function salinKodeKeClipboard() {
+    try {
+      await navigator.clipboard.writeText(kodeUndangan);
+      setPesanSalin("Kode disalin.");
+    } catch {
+      setPesanSalin("Pilih dan salin kode di atas.");
+    }
+  }
+
+  function kirimBuatUndangan(e) {
+    e.preventDefault();
+    const durasi = new FormData(e.currentTarget).get("minutes");
+    send({ action: "undang", course: c.id, minutes: durasi });
+  }
+
   return (
     <>
       <p>{c.name} · Kode dan QR berlaku untuk beberapa siswa sampai waktu habis atau guru menutupnya.</p>
-      {code && seconds > 0 ? (
+
+      {kodeUndangan && sisaDetik > 0 ? (
         <div className="qr">
-          <img alt="QR untuk bergabung ke kelas" width="190" height="190" src={img} />
-          <strong>{code}</strong>
+          <img alt="QR untuk bergabung ke kelas" width="190" height="190" src={gambarQr} />
+          <strong>{kodeUndangan}</strong>
           <div>
-            Sisa waktu <b>{clock}</b>
+            Sisa waktu <b>{teksSisaWaktu}</b>
           </div>
+
           <div className="row">
-            <button
-              type="button"
-              className="outline"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(code);
-                  setCopied("Kode disalin.");
-                } catch {
-                  setCopied("Pilih dan salin kode di atas.");
-                }
-              }}
-            >
+            <button type="button" className="outline" onClick={salinKodeKeClipboard}>
               <Copy />
               Salin kode
             </button>
-            <a download="undangan-kelas.gif" href={img}>
+            <a download="undangan-kelas.gif" href={gambarQr}>
               <Download size={18} />
               Unduh QR
             </a>
           </div>
-          {copied && <small role="status">{copied}</small>}
+
+          {pesanSalin && <small role="status">{pesanSalin}</small>}
+
           <button disabled={busy} className="outline" onClick={() => send({ action: "cabut", course: c.id })}>
             Tutup undangan
           </button>
         </div>
       ) : (
         <>
-          {code && <p role="alert">Waktu habis. Buat kode baru untuk membuka akses lagi.</p>}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              send({ action: "undang", course: c.id, minutes: new FormData(e.currentTarget).get("minutes") });
-            }}
-          >
+          {kodeUndangan && <p role="alert">Waktu habis. Buat kode baru untuk membuka akses lagi.</p>}
+
+          <form onSubmit={kirimBuatUndangan}>
             <label>
               Masa berlaku
               <select name="minutes" defaultValue="10">
-                {[1, 5, 10, 15, 30, 60].map((n) => (
-                  <option key={n} value={n}>
-                    {n} menit
+                {PILIHAN_DURASI_MENIT.map((menitOpsi) => (
+                  <option key={menitOpsi} value={menitOpsi}>
+                    {menitOpsi} menit
                   </option>
                 ))}
               </select>
@@ -182,6 +252,7 @@ export function Undang({ c, send, busy, offset }) {
           </form>
         </>
       )}
+
       <small>
         Siswa memilih Gabung kelas di ruang demo yang sama, lalu memasukkan kode, memindai QR, atau memilih
         gambar QR.
@@ -189,130 +260,151 @@ export function Undang({ c, send, busy, offset }) {
     </>
   );
 }
-function read(source, w, h) {
-  const scale = Math.min(1, 1200 / Math.max(w, h));
-  const canvas = document.createElement("canvas");
-  canvas.width = w * scale;
-  canvas.height = h * scale;
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-  const picture = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  return jsQR(picture.data, picture.width, picture.height)?.data;
-}
+
+/**
+ * Modal untuk siswa bergabung ke kelas melalui input kode teks, kamera pemindai QR, atau unggah gambar QR.
+ */
 export function Gabung({ send, busy }) {
-  const [code, setCode] = useState(""),
-    [scan, setScan] = useState(false),
-    [msg, setMsg] = useState("");
-  const video = useRef(null);
-  function accept(value) {
-    if (!value || !/^[A-HJ-NP-Z2-9]{8}$/.test(value)) {
-      setMsg("QR kelas tidak terbaca. Coba gambar lain atau ketik kode.");
+  const [kode, setKode] = useState("");
+  const [kameraAktif, setKameraAktif] = useState(false);
+  const [pesanStatus, setPesanStatus] = useState("");
+  const videoRef = useRef(null);
+
+  /**
+   * Menerima hasil pembacaan QR dan memvalidasi apakah sesuai format 8 karakter kode kelas.
+   */
+  function terimaHasilQr(nilaiTerbaca) {
+    if (!nilaiTerbaca || !POLA_KODE_UNDANGAN.test(nilaiTerbaca)) {
+      setPesanStatus("QR kelas tidak terbaca. Coba gambar lain atau ketik kode.");
       return;
     }
-    setCode(value);
-    setMsg("Kode terbaca. Pilih Gabung untuk melanjutkan.");
-    setScan(false);
+
+    setKode(nilaiTerbaca);
+    setPesanStatus("Kode terbaca. Pilih Gabung untuk melanjutkan.");
+    setKameraAktif(false);
   }
+
+  // Menyalakan dan mematikan kamera pemindai QR secara otomatis saat tombol pindai ditekan
   useEffect(() => {
-    if (!scan) return;
-    let closed = false,
-      stream,
-      t;
-    async function start() {
+    if (!kameraAktif) return;
+
+    let sudahDitutup = false;
+    let aliranKamera;
+    let idInterval;
+
+    async function mulaiKamera() {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
+        aliranKamera = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: "environment" } },
           audio: false,
         });
-        if (closed) {
-          stream.getTracks().forEach((track) => track.stop());
+
+        if (sudahDitutup) {
+          aliranKamera.getTracks().forEach((track) => track.stop());
           return;
         }
-        const el = video.current;
-        el.srcObject = stream;
-        await el.play();
-        if (closed) return;
-        t = setInterval(() => {
-          if (!el.videoWidth) return;
-          const result = read(el, el.videoWidth, el.videoHeight);
-          if (result) accept(result);
+
+        const elemenVideo = videoRef.current;
+        elemenVideo.srcObject = aliranKamera;
+        await elemenVideo.play();
+        if (sudahDitutup) return;
+
+        idInterval = setInterval(() => {
+          if (!elemenVideo.videoWidth) return;
+          const hasilQr = bacaKodeQrDariSumber(
+            elemenVideo,
+            elemenVideo.videoWidth,
+            elemenVideo.videoHeight,
+          );
+          if (hasilQr) terimaHasilQr(hasilQr);
         }, 300);
       } catch {
-        if (!closed) {
-          setScan(false);
-          setMsg("Kamera tidak tersedia. Coba unggah gambar QR atau masukkan kode.");
+        if (!sudahDitutup) {
+          setKameraAktif(false);
+          setPesanStatus("Kamera tidak tersedia. Coba unggah gambar QR atau masukkan kode.");
         }
       }
     }
-    void start();
+
+    void mulaiKamera();
+
     return () => {
-      closed = true;
-      clearInterval(t);
-      stream?.getTracks().forEach((track) => track.stop());
+      sudahDitutup = true;
+      clearInterval(idInterval);
+      aliranKamera?.getTracks().forEach((track) => track.stop());
     };
-  }, [scan]);
+  }, [kameraAktif]);
+
+  async function tanganiPilihGambarQr(e) {
+    const berkas = e.target.files?.[0];
+    if (!berkas) return;
+
+    e.target.value = "";
+    setKameraAktif(false);
+
+    try {
+      const gambarBitmap = await createImageBitmap(berkas);
+      try {
+        terimaHasilQr(bacaKodeQrDariSumber(gambarBitmap, gambarBitmap.width, gambarBitmap.height));
+      } finally {
+        gambarBitmap.close();
+      }
+    } catch {
+      setPesanStatus("Gambar gagal dibaca. Coba tangkapan layar QR.");
+    }
+  }
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        setScan(false);
-        send({ action: "gabung", code });
+        setKameraAktif(false);
+        send({ action: "gabung", code: kode });
       }}
     >
       <p>Gunakan undangan dari guru di ruang demo yang sama.</p>
+
       <label>
         Kode kelas
         <input
-          value={code}
+          value={kode}
           required
           placeholder="8 karakter"
           maxLength={12}
           autoComplete="off"
           onChange={(e) => {
-            setCode(e.target.value.toUpperCase());
-            setMsg("");
+            setKode(e.target.value.toUpperCase());
+            setPesanStatus("");
           }}
         />
       </label>
+
       <button className="primary" disabled={busy}>
         Gabung
       </button>
+
       <button
         type="button"
         className="outline"
         onClick={() => {
-          setMsg("");
-          setScan(!scan);
+          setPesanStatus("");
+          setKameraAktif((aktif) => !aktif);
         }}
       >
         <Camera />
-        {scan ? "Matikan kamera" : "Pindai QR dengan kamera"}
+        {kameraAktif ? "Matikan kamera" : "Pindai QR dengan kamera"}
       </button>
-      {scan && <video ref={video} muted playsInline />}
+
+      {kameraAktif && <video ref={videoRef} muted playsInline />}
+
       <label>
         Pilih gambar QR
-        <input
-          type="file"
-          accept="image/*"
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            e.target.value = "";
-            setScan(false);
-            try {
-              const img = await createImageBitmap(file);
-              try {
-                accept(read(img, img.width, img.height));
-              } finally {
-                img.close();
-              }
-            } catch {
-              setMsg("Gambar gagal dibaca. Coba tangkapan layar QR.");
-            }
-          }}
-        />
+        <input type="file" accept="image/*" onChange={tanganiPilihGambarQr} />
       </label>
-      <small role="status">{msg || "Gambar dan rekaman kamera diproses di perangkat ini."}</small>
+
+      <small role="status">
+        {pesanStatus || "Gambar dan rekaman kamera diproses di perangkat ini."}
+      </small>
     </form>
   );
 }

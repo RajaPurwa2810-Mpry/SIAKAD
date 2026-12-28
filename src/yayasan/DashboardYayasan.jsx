@@ -1,7 +1,7 @@
-// Komponen root modul Dashboard Yayasan.
+// Komponen root modul Dashboard Yayasan (Revisi v2).
 // Dipakai ulang di 2 jalur sekaligus:
-// 1. Terintegrasi saat role === "Yayasan" di aplikasi SIAKAD utama.
-// 2. Berdiri sendiri di pratinjau lokal (npm run preview:yayasan).
+// 1. Terintegrasi saat role === "Yayasan" pada aplikasi SIAKAD utama.
+// 2. Berdiri sendiri pada mode pratinjau lokal (npm run preview:yayasan).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -13,26 +13,29 @@ import {
   FileSpreadsheet,
   Bell,
   HelpCircle,
+  Settings,
   Menu,
   X,
   ArrowLeft,
   ArrowLeftRight,
-  Type,
   ChevronDown,
-  Info,
 } from "lucide-react";
 import {
   ambilPilihanYayasan,
   ambilRingkasanYayasan,
   ambilDetailSekolahYayasan,
+  ubahModeYayasanApi,
+  resetDataDummyYayasanApi,
 } from "./api.js";
 import { bacaPreferensiTampilan, simpanPreferensiTampilan } from "./format.js";
 import {
   DialogAksesibel,
-  FilterPeriode,
+  BarFilterRingkas,
+  DialogFilterPeriode,
   StatusDataBanner,
   PanelPerhatian,
 } from "./KomponenUmum.jsx";
+import { IstilahTooltip } from "./TooltipIstilah.jsx";
 import { HalamanDashboard } from "./HalamanDashboard.jsx";
 import {
   HalamanDataSekolah,
@@ -41,8 +44,9 @@ import {
   HalamanKeuangan,
   HalamanLaporan,
 } from "./HalamanMenu.jsx";
+import { HalamanBantuan, HalamanPengaturan } from "./HalamanBantuanPengaturan.jsx";
 
-const MENU_NAV = [
+const MENU_NAVIGASI = [
   { id: "dashboard", label: "Dashboard", ikon: LayoutDashboard },
   { id: "sekolah", label: "Data Sekolah", ikon: Building2 },
   { id: "akademik", label: "Akademik", ikon: GraduationCap },
@@ -51,236 +55,166 @@ const MENU_NAV = [
   { id: "laporan", label: "Laporan", ikon: FileSpreadsheet },
 ];
 
+const MENU_UTILITAS = [
+  { id: "bantuan", label: "Bantuan", ikon: HelpCircle },
+  { id: "pengaturan", label: "Pengaturan", ikon: Settings },
+];
+
+function ambilInisial(namaPengguna) {
+  return String(namaPengguna || "AY")
+    .split(" ")
+    .slice(0, 2)
+    .map((kata) => kata[0] || "")
+    .join("")
+    .toUpperCase();
+}
+
 export default function DashboardYayasan({
   mode = "integrasi",
   namaPengguna = "Ayu Wijaya",
   peran = "Yayasan",
   demo = true,
   onGantiAkun,
-  onBukaInfo,
 }) {
-  const prefAwal = bacaPreferensiTampilan();
+  // Preferensi tampilan non-sensitif (ukuran teks, penjelasan istilah, grafik pilihan)
+  const [prefAwal] = useState(() => bacaPreferensiTampilan());
   const [menu, setMenu] = useState("dashboard");
   const [drawerBuka, setDrawerBuka] = useState(false);
-  const [modeTampilan, setModeTampilan] = useState(prefAwal.modeTampilan);
   const [skalaTeks, setSkalaTeks] = useState(prefAwal.skalaTeks);
+  const [tampilkanTooltip, setTampilkanTooltip] = useState(prefAwal.tampilkanTooltip);
+  const [grafikPilihan, setGrafikPilihan] = useState(prefAwal.grafikPilihan);
 
+  // State pilihan filter, filter aktif, dan dialog Ubah filter
   const [pilihan, setPilihan] = useState(null);
-  const [filter, setFilter] = useState({ sekolah: "semua", tahunAjaran: "2026/2027", bulan: "2026-12" });
+  const [filter, setFilter] = useState({
+    sekolah: "semua",
+    tahunAjaran: "2026/2027",
+    bulan: "2026-12",
+  });
   const [pesanPenyesuaian, setPesanPenyesuaian] = useState("");
+  const [filterDialogBuka, setFilterDialogBuka] = useState(false);
 
+  // State data ringkasan utama
   const [data, setData] = useState(null);
   const [sedangMemuat, setSedangMemuat] = useState(true);
   const [galat, setGalat] = useState("");
 
-  // State detail sekolah & riwayat kembali
+  // State halaman detail sekolah, fokus pasca-muat, dan riwayat Kembali
   const [detailSekolahId, setDetailSekolahId] = useState("");
   const [detailSekolah, setDetailSekolah] = useState(null);
   const [sedangMuatDetail, setSedangMuatDetail] = useState(false);
   const [galatDetail, setGalatDetail] = useState("");
-  const [fokusBagian, setFokusBagian] = useState("");
+  const [tujuanFokus, setTujuanFokus] = useState(null);
   const [riwayatKembali, setRiwayatKembali] = useState(null);
 
-  // Dialog header
-  const [dialogAktif, setDialogAktif] = useState(""); // "notifikasi" | "bantuan" | ""
+  // State dialog Notifikasi dan pengalihan mode MariaDB (dikelola di halaman Pengaturan)
+  const [notifikasiBuka, setNotifikasiBuka] = useState(false);
+  const [sedangGantiMode, setSedangGantiMode] = useState(false);
+  const [pesanMode, setPesanMode] = useState("");
 
-  // Guard untuk membatalkan / mengabaikan respons request lama jika filter diganti cepat
+  // Penomoran request & fokus untuk mencegah race condition
   const seqRingkasanRef = useRef(0);
   const seqDetailRef = useRef(0);
-  const reloadTokenRef = useRef(0);
+  const seqFokusRef = useRef(0);
+  const pemulihanKembaliRef = useRef(null);
   const [pemicuUlang, setPemicuUlang] = useState(0);
 
-  // Simpan hanya preferensi tampilan non-sensitif
+  // Simpan preferensi non-sensitif setiap berubah
   useEffect(() => {
-    simpanPreferensiTampilan({ modeTampilan, skalaTeks });
-  }, [modeTampilan, skalaTeks]);
+    simpanPreferensiTampilan({ skalaTeks, tampilkanTooltip, grafikPilihan });
+  }, [skalaTeks, tampilkanTooltip, grafikPilihan]);
 
-  // Tutup drawer dengan Escape
+  // Tutup drawer mobile saat pengguna menekan tombol Escape
   useEffect(() => {
     if (!drawerBuka) return;
-    const onKey = (e) => {
+    const tanganiEscape = (e) => {
       if (e.key === "Escape") setDrawerBuka(false);
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", tanganiEscape);
+    return () => document.removeEventListener("keydown", tanganiEscape);
   }, [drawerBuka]);
 
-  // Muat pilihan awal (sekolah, tahun ajaran, bulan)
+  // Hilangkan notifikasi pergantian mode secara otomatis setelah 5 detik
   useEffect(() => {
-    const ac = new AbortController();
+    if (!pesanMode) return;
+    const idTimer = setTimeout(() => setPesanMode(""), 5000);
+    return () => clearTimeout(idTimer);
+  }, [pesanMode]);
+
+  // 1. Muat daftar pilihan filter awal dari server
+  useEffect(() => {
+    const pengontrol = new AbortController();
     setSedangMemuat(true);
     setGalat("");
-    ambilPilihanYayasan(ac.signal)
-      .then((res) => {
-        setPilihan(res);
-        setFilter(res.pilihanAwal);
+
+    ambilPilihanYayasan(pengontrol.signal)
+      .then((hasil) => {
+        setPilihan(hasil);
+        setFilter(hasil.pilihanAwal);
       })
-      .catch((e) => {
-        if (e.name === "AbortError") return;
-        setGalat(e.message || "Gagal mengambil daftar filter Yayasan.");
+      .catch((err) => {
+        if (err.name === "AbortError") return;
+        setGalat(err.message || "Gagal mengambil daftar filter Yayasan.");
         setSedangMemuat(false);
       });
-    return () => ac.abort();
+
+    return () => pengontrol.abort();
   }, [pemicuUlang]);
 
-  // Muat data ringkasan setiap kali filter berubah
+  // 2. Muat data ringkasan setiap kali filter berubah
   useEffect(() => {
     if (!pilihan) return;
-    const ac = new AbortController();
-    const seq = ++seqRingkasanRef.current;
+
+    const pengontrol = new AbortController();
+    const nomorUrut = ++seqRingkasanRef.current;
     setSedangMemuat(true);
     setGalat("");
 
-    ambilRingkasanYayasan(filter, ac.signal)
-      .then((res) => {
-        if (seq !== seqRingkasanRef.current) return;
-        setData(res);
+    ambilRingkasanYayasan(filter, pengontrol.signal)
+      .then((hasil) => {
+        if (nomorUrut !== seqRingkasanRef.current) return;
+        setData(hasil);
         setSedangMemuat(false);
       })
-      .catch((e) => {
-        if (e.name === "AbortError" || seq !== seqRingkasanRef.current) return;
-        setGalat(e.message || "Gagal memuat data Yayasan.");
+      .catch((err) => {
+        if (err.name === "AbortError" || nomorUrut !== seqRingkasanRef.current) return;
+        setGalat(err.message || "Gagal memuat data Yayasan.");
         setSedangMemuat(false);
       });
 
-    return () => ac.abort();
+    return () => pengontrol.abort();
   }, [pilihan, filter.sekolah, filter.tahunAjaran, filter.bulan, pemicuUlang]);
 
-  // Muat detail sekolah saat dibuka
+  // 3. Muat rincian satu sekolah saat pengguna membuka detail sekolah
   useEffect(() => {
     if (!pilihan || !detailSekolahId) {
       setDetailSekolah(null);
       setGalatDetail("");
       return;
     }
-    const ac = new AbortController();
-    const seq = ++seqDetailRef.current;
+
+    const pengontrol = new AbortController();
+    const nomorUrut = ++seqDetailRef.current;
     setSedangMuatDetail(true);
     setGalatDetail("");
-    // Kosongkan detail lama agar tidak menampilkan data sekolah sebelumnya di bawah nama sekolah baru
     setDetailSekolah(null);
 
-    ambilDetailSekolahYayasan(detailSekolahId, filter, ac.signal)
-      .then((res) => {
-        if (seq !== seqDetailRef.current) return;
-        setDetailSekolah(res);
+    ambilDetailSekolahYayasan(detailSekolahId, filter, pengontrol.signal)
+      .then((hasil) => {
+        if (nomorUrut !== seqDetailRef.current) return;
+        setDetailSekolah(hasil);
         setSedangMuatDetail(false);
       })
-      .catch((e) => {
-        if (e.name === "AbortError" || seq !== seqDetailRef.current) return;
-        setGalatDetail(e.message || "Gagal memuat detail sekolah.");
+      .catch((err) => {
+        if (err.name === "AbortError" || nomorUrut !== seqDetailRef.current) return;
+        setGalatDetail(err.message || "Gagal memuat detail sekolah.");
         setSedangMuatDetail(false);
       });
 
-    return () => ac.abort();
+    return () => pengontrol.abort();
   }, [pilihan, detailSekolahId, filter.tahunAjaran, filter.bulan, pemicuUlang]);
 
-  const ubahFilter = useCallback(
-    (perubahan) => {
-      setPesanPenyesuaian("");
-      setFilter((lama) => {
-        const baru = { ...lama, ...perubahan };
-        if (perubahan.tahunAjaran && pilihan?.bulanPerTahun) {
-          const daftarBulanBaru = pilihan.bulanPerTahun[perubahan.tahunAjaran] || [];
-          const masihValid = daftarBulanBaru.some((b) => b.kode === baru.bulan);
-          if (!masihValid && daftarBulanBaru.length) {
-            // Cari bulan kalender yang sama (mis. -12) jika ada, kalau tidak pilih bulan terakhir yang valid
-            const mmLama = String(lama.bulan || "").split("-")[1];
-            const padanan = daftarBulanBaru.find((b) => b.kode.endsWith(`-${mmLama}`)) || daftarBulanBaru.at(-1);
-            baru.bulan = padanan.kode;
-            setPesanPenyesuaian(
-              `Bulan sebelumnya tidak tersedia pada tahun ajaran ${perubahan.tahunAjaran}, sehingga otomatis disesuaikan ke ${padanan.label}.`,
-            );
-          }
-        }
-        return baru;
-      });
-    },
-    [pilihan],
-  );
-
-  const aturUlangFilter = useCallback(() => {
-    if (!pilihan) return;
-    setPesanPenyesuaian("");
-    setFilter(pilihan.pilihanAwal);
-  }, [pilihan]);
-
-  const cobaLagi = useCallback(() => {
-    reloadTokenRef.current += 1;
-    setPemicuUlang((n) => n + 1);
-  }, []);
-
-  const pindahMenu = useCallback((tujuan) => {
-    setMenu(tujuan);
-    setDrawerBuka(false);
-    setFokusBagian("");
-    if (tujuan !== "sekolah") setDetailSekolahId("");
-    setRiwayatKembali(null);
-    window.scrollTo({ top: 0, behavior: "auto" });
-  }, []);
-
-  const bukaDariPeringatan = useCallback(
-    (item) => {
-      setDialogAktif("");
-      setRiwayatKembali({
-        menuAsal: menu,
-        filterAsal: { ...filter },
-        detailAsal: detailSekolahId,
-        scrollY: window.scrollY || 0,
-        labelAsal: MENU_NAV.find((m) => m.id === menu)?.label || "Dashboard",
-      });
-      if (item.tujuanMenu === "sekolah") {
-        setMenu("sekolah");
-        setDetailSekolahId(item.tujuanSekolah);
-      } else {
-        setMenu(item.tujuanMenu);
-        setDetailSekolahId("");
-        setFilter((f) => ({ ...f, sekolah: item.tujuanSekolah }));
-        setFokusBagian(item.fokusBagian || "");
-      }
-      window.scrollTo({ top: 0, behavior: "auto" });
-    },
-    [menu, filter, detailSekolahId],
-  );
-
-  const lihatDetailSekolahDariTabel = useCallback(
-    (idSekolah) => {
-      setRiwayatKembali({
-        menuAsal: menu,
-        filterAsal: { ...filter },
-        detailAsal: detailSekolahId,
-        scrollY: window.scrollY || 0,
-        labelAsal: MENU_NAV.find((m) => m.id === menu)?.label || "Dashboard",
-      });
-      setMenu("sekolah");
-      setDetailSekolahId(idSekolah);
-      window.scrollTo({ top: 0, behavior: "auto" });
-    },
-    [menu, filter, detailSekolahId],
-  );
-
-  const kembaliKeSebelumnya = useCallback(() => {
-    if (!riwayatKembali) return;
-    const r = riwayatKembali;
-    setRiwayatKembali(null);
-    setMenu(r.menuAsal);
-    setFilter(r.filterAsal);
-    setDetailSekolahId(r.detailAsal || "");
-    setFokusBagian("");
-    setTimeout(() => {
-      window.scrollTo({ top: r.scrollY || 0, behavior: "auto" });
-    }, 40);
-  }, [riwayatKembali]);
-
-  const inisial = namaPengguna
-    .split(" ")
-    .slice(0, 2)
-    .map((s) => s[0] || "")
-    .join("")
-    .toUpperCase();
-
-  const jumlahPeringatan = data?.peringatan?.length || 0;
-  // Cegah tampilan data sekolah lama di bawah nama sekolah baru saat sedang memuat filter baru
+  // Pastikan data yang tampil benar-benar cocok dengan filter aktif
   const filterCocok =
     data &&
     data.filter.sekolah === filter.sekolah &&
@@ -288,9 +222,257 @@ export default function DashboardYayasan({
     data.filter.bulan === filter.bulan;
   const dataAmanDitampilkan = filterCocok ? data : null;
 
+  // 4. Pulihkan posisi gulir & fokus pemicu setelah menekan tombol Kembali dan data halaman asal siap
+  useEffect(() => {
+    const pemulihan = pemulihanKembaliRef.current;
+    if (!pemulihan) return;
+    if (menu !== pemulihan.menu) return;
+    if (!dataAmanDitampilkan) return;
+
+    const f = pemulihan.filter;
+    if (
+      dataAmanDitampilkan.filter.sekolah !== f.sekolah ||
+      dataAmanDitampilkan.filter.tahunAjaran !== f.tahunAjaran ||
+      dataAmanDitampilkan.filter.bulan !== f.bulan
+    ) {
+      return;
+    }
+
+    pemulihanKembaliRef.current = null;
+
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        window.scrollTo({ top: pemulihan.scrollY || 0, behavior: "auto" });
+        if (pemulihan.idPemicu) {
+          const el = document.getElementById(pemulihan.idPemicu);
+          if (el && typeof el.focus === "function") {
+            el.focus({ preventScroll: true });
+          }
+        }
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [menu, dataAmanDitampilkan]);
+
+  // =========================================================================
+  // Handler Filter, Pengaturan Mode, dan Navigasi Antar Halaman
+  // =========================================================================
+
+  const terapkanFilterDariDialog = useCallback((filterBaru, catatanBulan = "") => {
+    setFilterDialogBuka(false);
+    setPesanPenyesuaian(catatanBulan || "");
+    setFilter({
+      sekolah: filterBaru.sekolah,
+      tahunAjaran: filterBaru.tahunAjaran,
+      bulan: filterBaru.bulan,
+    });
+  }, []);
+
+  const aturUlangFilter = useCallback(() => {
+    if (!pilihan) return;
+    setFilterDialogBuka(false);
+    setPesanPenyesuaian("");
+    setFilter(pilihan.pilihanAwal);
+  }, [pilihan]);
+
+  const pilihSekolahLangsung = useCallback((idSekolah) => {
+    setPesanPenyesuaian("");
+    setFilter((lama) => ({ ...lama, sekolah: idSekolah }));
+  }, []);
+
+  const cobaLagi = useCallback(() => {
+    setPemicuUlang((nilai) => nilai + 1);
+  }, []);
+
+  const tanganiGantiMode = useCallback(
+    async (modeBaru) => {
+      if (sedangGantiMode || pilihan?.modeData === modeBaru) return;
+      setSedangGantiMode(true);
+      setGalat("");
+      setPesanPenyesuaian("");
+
+      try {
+        const hasil = await ubahModeYayasanApi(modeBaru);
+        setDetailSekolahId("");
+        setDetailSekolah(null);
+        setRiwayatKembali(null);
+        setTujuanFokus(null);
+        setData(null);
+        setPilihan(null);
+        setPesanMode(hasil.message || "");
+        setPemicuUlang((nilai) => nilai + 1);
+      } catch (err) {
+        setGalat(err.message || "Gagal mengganti mode data Yayasan.");
+      } finally {
+        setSedangGantiMode(false);
+      }
+    },
+    [sedangGantiMode, pilihan?.modeData],
+  );
+
+  const tanganiResetDummy = useCallback(async () => {
+    if (sedangGantiMode) return;
+    setSedangGantiMode(true);
+    setGalat("");
+
+    try {
+      const hasil = await resetDataDummyYayasanApi();
+      setDetailSekolahId("");
+      setDetailSekolah(null);
+      setRiwayatKembali(null);
+      setTujuanFokus(null);
+      setData(null);
+      setPilihan(null);
+      setPesanMode(hasil.message || "");
+      setPemicuUlang((nilai) => nilai + 1);
+    } catch (err) {
+      setGalat(err.message || "Gagal mereset data dummy Yayasan.");
+    } finally {
+      setSedangGantiMode(false);
+    }
+  }, [sedangGantiMode]);
+
+  const pindahMenu = useCallback((tujuan) => {
+    setMenu(tujuan);
+    setDrawerBuka(false);
+    setNotifikasiBuka(false);
+    setTujuanFokus(null);
+    if (tujuan !== "sekolah") setDetailSekolahId("");
+    setRiwayatKembali(null);
+    pemulihanKembaliRef.current = null;
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, []);
+
+  const simpanRiwayatSaatIni = useCallback(
+    (idPemicu = "") => {
+      const semuaMenu = [...MENU_NAVIGASI, ...MENU_UTILITAS];
+      setRiwayatKembali({
+        menuAsal: menu,
+        filterAsal: { ...filter },
+        detailAsal: detailSekolahId,
+        grafikAsal: grafikPilihan,
+        scrollY: window.scrollY || 0,
+        idPemicu,
+        labelAsal: semuaMenu.find((m) => m.id === menu)?.label || "Dashboard",
+      });
+    },
+    [menu, filter, detailSekolahId, grafikPilihan],
+  );
+
+  const bukaMenuDenganFokus = useCallback(
+    (menuTujuan, bagian) => {
+      simpanRiwayatSaatIni("");
+      setMenu(menuTujuan);
+      setDetailSekolahId("");
+      const token = ++seqFokusRef.current;
+      setTujuanFokus({
+        menu: menuTujuan,
+        bagian: bagian || "",
+        sekolah: filter.sekolah,
+        tahunAjaran: filter.tahunAjaran,
+        bulan: filter.bulan,
+        token,
+      });
+    },
+    [simpanRiwayatSaatIni, filter],
+  );
+
+  const bukaDariPeringatan = useCallback(
+    (item, idPemicu = "") => {
+      const dariDialogNotif = notifikasiBuka;
+      setNotifikasiBuka(false);
+      simpanRiwayatSaatIni(dariDialogNotif ? "btn-notifikasi-header" : idPemicu);
+
+      if (item.tujuanMenu === "sekolah") {
+        setMenu("sekolah");
+        setDetailSekolahId(item.tujuanSekolah);
+        setTujuanFokus(null);
+        window.scrollTo({ top: 0, behavior: "auto" });
+        return;
+      }
+
+      const sekolahTujuan = item.tujuanSekolah || filter.sekolah;
+      setMenu(item.tujuanMenu);
+      setDetailSekolahId("");
+      setFilter((f) => ({ ...f, sekolah: sekolahTujuan }));
+
+      const token = ++seqFokusRef.current;
+      setTujuanFokus({
+        menu: item.tujuanMenu,
+        bagian: item.fokusBagian || "",
+        sekolah: sekolahTujuan,
+        tahunAjaran: filter.tahunAjaran,
+        bulan: filter.bulan,
+        token,
+      });
+    },
+    [notifikasiBuka, simpanRiwayatSaatIni, filter],
+  );
+
+  const tandaiFokusSelesai = useCallback((token) => {
+    setTujuanFokus((aktif) => (aktif && aktif.token === token ? null : aktif));
+  }, []);
+
+  const kembaliKeSebelumnya = useCallback(() => {
+    if (!riwayatKembali) return;
+    const tujuan = riwayatKembali;
+    setRiwayatKembali(null);
+    setTujuanFokus(null);
+
+    pemulihanKembaliRef.current = {
+      menu: tujuan.menuAsal,
+      filter: tujuan.filterAsal,
+      detailSekolahId: tujuan.detailAsal || "",
+      scrollY: tujuan.scrollY || 0,
+      idPemicu: tujuan.idPemicu || "",
+    };
+
+    if (tujuan.grafikAsal) {
+      setGrafikPilihan(tujuan.grafikAsal);
+    }
+    setMenu(tujuan.menuAsal);
+    setFilter(tujuan.filterAsal);
+    setDetailSekolahId(tujuan.detailAsal || "");
+  }, [riwayatKembali]);
+
+  // =========================================================================
+  // Data Turunan untuk Render
+  // =========================================================================
+
+  const inisial = ambilInisial(namaPengguna);
+  const jumlahPeringatan = data?.peringatan?.length || 0;
+  const halamanUtilitas = menu === "bantuan" || menu === "pengaturan";
+
+  const labelSekolahRiwayat =
+    riwayatKembali?.filterAsal.sekolah === "semua"
+      ? "Semua sekolah"
+      : pilihan?.sekolah.find((s) => s.id === riwayatKembali?.filterAsal.sekolah)?.nama ||
+        riwayatKembali?.filterAsal.sekolah;
+
+  const filterBarElemen = (
+    <div className="y-tanpa-cetak">
+      <BarFilterRingkas
+        pilihan={pilihan}
+        filter={filter}
+        namaCakupan={dataAmanDitampilkan?.filter.namaCakupan}
+        labelBulan={dataAmanDitampilkan?.filter.labelBulan}
+        pesanPenyesuaian={pesanPenyesuaian}
+        tampilkanSekolah={!(menu === "sekolah" && Boolean(detailSekolahId))}
+        sedangMemuat={sedangMemuat}
+        onBukaFilter={() => setFilterDialogBuka(true)}
+      />
+    </div>
+  );
+
   return (
     <div className="yayasan" data-skala={skalaTeks}>
-      {/* Backdrop drawer mobile */}
+      {/* Latar gelap untuk drawer mobile */}
       {drawerBuka && (
         <button
           type="button"
@@ -300,10 +482,10 @@ export default function DashboardYayasan({
         />
       )}
 
-      {/* Sidebar kiri desktop / drawer HP */}
+      {/* Sidebar navigasi kiri (desktop) / drawer (mobile) */}
       <aside className={`y-sidebar y-tanpa-cetak ${drawerBuka ? "buka" : ""}`} aria-label="Navigasi Yayasan">
         <div className="y-merek">
-          <img src="./favicon.svg" alt="" width="36" height="36" />
+          <img src="./favicon.svg" alt="" width="34" height="34" />
           <div>
             <strong>SIAKAD</strong>
             <small>{pilihan?.yayasan || "Yayasan Nusantara"}</small>
@@ -318,20 +500,18 @@ export default function DashboardYayasan({
           </button>
         </div>
 
-        <nav className="y-nav">
-          <span className="y-nav-judul">Menu Yayasan</span>
-          {MENU_NAV.map((item) => {
+        <nav className="y-nav" aria-label="Menu utama Yayasan">
+          {MENU_NAVIGASI.map((item) => {
             const Ikon = item.ikon;
-            const aktif = menu === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 className="y-nav-tombol"
-                aria-current={aktif ? "page" : undefined}
+                aria-current={menu === item.id ? "page" : undefined}
                 onClick={() => pindahMenu(item.id)}
               >
-                <Ikon size={20} />
+                <Ikon size={19} aria-hidden="true" />
                 <span>{item.label}</span>
               </button>
             );
@@ -339,27 +519,39 @@ export default function DashboardYayasan({
         </nav>
 
         <div className="y-sidebar-bawah">
-          {mode === "integrasi" && onBukaInfo && (
-            <button type="button" className="y-nav-tombol" onClick={onBukaInfo}>
-              <Info size={19} />
-              <span>Panduan demo</span>
-            </button>
-          )}
+          <nav className="y-nav" aria-label="Bantuan dan Pengaturan">
+            {MENU_UTILITAS.map((item) => {
+              const Ikon = item.ikon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="y-nav-tombol"
+                  aria-current={menu === item.id ? "page" : undefined}
+                  onClick={() => pindahMenu(item.id)}
+                >
+                  <Ikon size={19} aria-hidden="true" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
           {mode === "integrasi" && demo && onGantiAkun ? (
-            <button type="button" className="y-nav-tombol" onClick={onGantiAkun}>
-              <ArrowLeftRight size={19} />
+            <button type="button" className="y-nav-tombol y-nav-ganti-akun" onClick={onGantiAkun}>
+              <ArrowLeftRight size={18} aria-hidden="true" />
               <span>Ganti akun demo</span>
             </button>
           ) : (
             <div className="y-mode-info">
-              <strong>Pratinjau lokal Yayasan</strong>
+              <strong>Pratinjau lokal</strong>
               <small>Data simulasi · Tanpa database</small>
             </div>
           )}
         </div>
       </aside>
 
-      {/* Area kanan: 1 header tunggal + konten */}
+      {/* Area kanan: header tunggal tenang + konten utama */}
       <div className="y-kanan-bungkus">
         <header className="y-header y-tanpa-cetak">
           <div className="y-header-kiri">
@@ -373,56 +565,39 @@ export default function DashboardYayasan({
             </button>
             <div className="y-header-konteks">
               <strong>{pilihan?.yayasan || "Yayasan Nusantara"}</strong>
-              <span className="y-badge y-badge-biru">Data simulasi</span>
+              {pilihan?.simulasi === true && (
+                <span className="y-badge y-badge-netral y-badge-simulasi-header">
+                  <IstilahTooltip kunci="data-simulasi" aktif={tampilkanTooltip}>
+                    Data simulasi
+                  </IstilahTooltip>
+                </span>
+              )}
             </div>
           </div>
 
           <div className="y-header-kanan">
-            {/* Akses ukuran tulisan */}
-            <div className="y-skala-kontrol" role="group" aria-label="Ukuran tulisan">
-              <Type size={16} aria-hidden="true" />
-              {[
-                ["normal", "Normal"],
-                ["besar", "Besar"],
-                ["sangat-besar", "Sangat besar"],
-              ].map(([kode, label]) => (
-                <button
-                  key={kode}
-                  type="button"
-                  aria-pressed={skalaTeks === kode}
-                  title={`Ukuran tulisan ${label}`}
-                  onClick={() => setSkalaTeks(kode)}
-                >
-                  {kode === "normal" ? "A" : kode === "besar" ? "A+" : "A++"}
-                  <span className="y-sr-only"> {label}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* Notifikasi peringatan */}
             <button
+              id="btn-notifikasi-header"
               type="button"
               className="y-btn-header"
               aria-label={`Notifikasi peringatan (${jumlahPeringatan} temuan)`}
-              onClick={() => setDialogAktif("notifikasi")}
+              onClick={() => setNotifikasiBuka(true)}
             >
-              <Bell size={19} />
+              <Bell size={18} aria-hidden="true" />
               <span className="y-label-desktop">Notifikasi</span>
               {jumlahPeringatan > 0 && <span className="y-hitung-notif">{jumlahPeringatan}</span>}
             </button>
 
-            {/* Bantuan istilah */}
+            {/* Pintasan Bantuan ringkas pada layar HP saat sidebar tersembunyi */}
             <button
               type="button"
-              className="y-btn-header"
-              aria-label="Bantuan istilah dan rumus"
-              onClick={() => setDialogAktif("bantuan")}
+              className="y-btn-ikon y-bantuan-hp"
+              aria-label="Buka Pusat Bantuan"
+              onClick={() => pindahMenu("bantuan")}
             >
-              <HelpCircle size={19} />
-              <span className="y-label-desktop">Bantuan</span>
+              <HelpCircle size={18} aria-hidden="true" />
             </button>
 
-            {/* Profil pengguna Yayasan sesuai alur aplikasi */}
             {mode === "integrasi" && demo && onGantiAkun ? (
               <button
                 type="button"
@@ -435,7 +610,7 @@ export default function DashboardYayasan({
                   <strong>{namaPengguna}</strong>
                   <small>{peran}</small>
                 </span>
-                <ChevronDown size={16} />
+                <ChevronDown size={15} aria-hidden="true" className="y-label-desktop" />
               </button>
             ) : (
               <div className="y-profil-tombol y-profil-statis" aria-label={`Profil ${namaPengguna}, ${peran}`}>
@@ -450,192 +625,163 @@ export default function DashboardYayasan({
         </header>
 
         <main className="y-main" id="konten-yayasan">
-          {/* Bar kembali bila masuk dari tombol peringatan / tabel */}
-          {riwayatKembali && (
+          {/* Bar tombol kembali saat masuk dari peringatan atau tautan rincian */}
+          {riwayatKembali && !halamanUtilitas && (
             <div className="y-bar-kembali y-tanpa-cetak">
               <button type="button" className="y-btn-kembali" onClick={kembaliKeSebelumnya}>
-                <ArrowLeft size={18} />
-                Kembali ke {riwayatKembali.labelAsal} (
-                {riwayatKembali.filterAsal.sekolah === "semua"
-                  ? "Semua sekolah"
-                  : pilihan?.sekolah.find((s) => s.id === riwayatKembali.filterAsal.sekolah)?.nama ||
-                    riwayatKembali.filterAsal.sekolah}
-                )
+                <ArrowLeft size={18} aria-hidden="true" />
+                Kembali ke {riwayatKembali.labelAsal} ({labelSekolahRiwayat})
               </button>
             </div>
           )}
 
-          {/* Filter global persisten (pada Dashboard diletakkan tepat di bawah judul sesuai urutan C.1 -> C.2) */}
-          {(menu !== "dashboard" || !dataAmanDitampilkan) && (
-            <div className="y-tanpa-cetak">
-              <FilterPeriode
-                pilihan={pilihan}
-                filter={filter}
-                onUbahFilter={ubahFilter}
-                onAturUlang={aturUlangFilter}
-                pesanPenyesuaian={pesanPenyesuaian}
-                tampilkanSekolah={!(menu === "sekolah" && Boolean(detailSekolahId))}
-                sedangMemuat={sedangMemuat}
-              />
-            </div>
-          )}
-
-          <div className="y-tanpa-cetak">
-            <StatusDataBanner
-              data={dataAmanDitampilkan}
-              galat={galat}
-              sedangMemuat={sedangMemuat}
-              onCobaLagi={cobaLagi}
+          {/* Halaman utilitas (Bantuan & Pengaturan) selalu bisa diakses meski data gagal/sedang dimuat */}
+          {menu === "bantuan" && (
+            <HalamanBantuan
+              demo={demo}
+              simulasi={Boolean(pilihan?.simulasi)}
+              onKembaliDashboard={() => pindahMenu("dashboard")}
+              onBukaPengaturan={() => pindahMenu("pengaturan")}
             />
-          </div>
-
-          {!dataAmanDitampilkan && sedangMemuat && !galat && (
-            <section className="y-seksi" role="status" aria-live="polite">
-              <p className="y-kosong">Memuat laporan Yayasan untuk periode terpilih…</p>
-            </section>
           )}
 
-          {dataAmanDitampilkan && (
+          {menu === "pengaturan" && (
+            <HalamanPengaturan
+              tampilkanTooltip={tampilkanTooltip}
+              onUbahTooltip={setTampilkanTooltip}
+              skalaTeks={skalaTeks}
+              onUbahSkalaTeks={setSkalaTeks}
+              pilihan={pilihan}
+              sedangGantiMode={sedangGantiMode}
+              pesanMode={pesanMode}
+              onGantiMode={tanganiGantiMode}
+              onResetDummy={tanganiResetDummy}
+              onKembaliDashboard={() => pindahMenu("dashboard")}
+            />
+          )}
+
+          {/* Halaman laporan & operasional */}
+          {!halamanUtilitas && (
             <>
-              {menu === "dashboard" && (
-                <HalamanDashboard
+              {(menu !== "dashboard" || !dataAmanDitampilkan) && filterBarElemen}
+
+              <div className="y-tanpa-cetak">
+                <StatusDataBanner
                   data={dataAmanDitampilkan}
-                  daftarSekolah={pilihan?.sekolah || []}
-                  modeTampilan={modeTampilan}
-                  onUbahModeTampilan={setModeTampilan}
-                  onBukaMenu={pindahMenu}
-                  onPilihAksiPeringatan={bukaDariPeringatan}
-                  onBukaNotifikasi={() => setDialogAktif("notifikasi")}
-                  onLihatSekolah={lihatDetailSekolahDariTabel}
-                  onPilihSekolahDariGrafik={(id) => ubahFilter({ sekolah: id })}
-                  filterElemen={
-                    <div className="y-tanpa-cetak">
-                      <FilterPeriode
-                        pilihan={pilihan}
-                        filter={filter}
-                        onUbahFilter={ubahFilter}
-                        onAturUlang={aturUlangFilter}
-                        pesanPenyesuaian={pesanPenyesuaian}
-                        tampilkanSekolah
-                        sedangMemuat={sedangMemuat}
-                      />
-                    </div>
-                  }
+                  galat={galat}
+                  sedangMemuat={sedangMemuat}
+                  onCobaLagi={cobaLagi}
+                  onBukaFilter={() => setFilterDialogBuka(true)}
                 />
+              </div>
+
+              {!dataAmanDitampilkan && sedangMemuat && !galat && (
+                <section className="y-seksi" role="status" aria-live="polite">
+                  <p className="y-kosong">Memuat laporan Yayasan untuk periode terpilih…</p>
+                </section>
               )}
 
-              {menu === "sekolah" && (
-                <HalamanDataSekolah
-                  data={dataAmanDitampilkan}
-                  detailSekolah={detailSekolah}
-                  sedangMuatDetail={sedangMuatDetail}
-                  galatDetail={galatDetail}
-                  onBukaDetail={(id) => setDetailSekolahId(id)}
-                  onTutupDetail={() => {
-                    if (riwayatKembali) kembaliKeSebelumnya();
-                    else setDetailSekolahId("");
-                  }}
-                  onPilihAksiPeringatan={bukaDariPeringatan}
-                />
+              {dataAmanDitampilkan && (
+                <>
+                  {menu === "dashboard" && (
+                    <HalamanDashboard
+                      data={dataAmanDitampilkan}
+                      daftarSekolah={pilihan?.sekolah || []}
+                      grafikPilihan={grafikPilihan}
+                      tampilkanTooltip={tampilkanTooltip}
+                      onUbahGrafikPilihan={setGrafikPilihan}
+                      onBukaMenu={pindahMenu}
+                      onBukaMenuDenganFokus={bukaMenuDenganFokus}
+                      onPilihAksiPeringatan={bukaDariPeringatan}
+                      onBukaNotifikasi={() => setNotifikasiBuka(true)}
+                      onBukaFilter={() => setFilterDialogBuka(true)}
+                      filterBarElemen={filterBarElemen}
+                    />
+                  )}
+
+                  {menu === "sekolah" && (
+                    <HalamanDataSekolah
+                      data={dataAmanDitampilkan}
+                      detailSekolah={detailSekolah}
+                      sedangMuatDetail={sedangMuatDetail}
+                      galatDetail={galatDetail}
+                      tampilkanTooltip={tampilkanTooltip}
+                      onBukaDetail={(id) => setDetailSekolahId(id)}
+                      onTutupDetail={() => {
+                        if (riwayatKembali) kembaliKeSebelumnya();
+                        else setDetailSekolahId("");
+                      }}
+                      onPilihAksiPeringatan={bukaDariPeringatan}
+                    />
+                  )}
+
+                  {menu === "akademik" && (
+                    <HalamanAkademik
+                      data={dataAmanDitampilkan}
+                      tujuanFokus={tujuanFokus}
+                      onFokusSelesai={tandaiFokusSelesai}
+                      tampilkanTooltip={tampilkanTooltip}
+                    />
+                  )}
+
+                  {menu === "siswa-guru" && (
+                    <HalamanSiswaGuru
+                      data={dataAmanDitampilkan}
+                      daftarSekolah={pilihan?.sekolah || []}
+                      tampilkanTooltip={tampilkanTooltip}
+                      onPilihSekolah={pilihSekolahLangsung}
+                    />
+                  )}
+
+                  {menu === "keuangan" && (
+                    <HalamanKeuangan
+                      data={dataAmanDitampilkan}
+                      tujuanFokus={tujuanFokus}
+                      onFokusSelesai={tandaiFokusSelesai}
+                      tampilkanTooltip={tampilkanTooltip}
+                    />
+                  )}
+
+                  {menu === "laporan" && <HalamanLaporan data={dataAmanDitampilkan} filter={filter} />}
+                </>
               )}
-
-              {menu === "akademik" && <HalamanAkademik data={dataAmanDitampilkan} />}
-
-              {menu === "siswa-guru" && (
-                <HalamanSiswaGuru data={dataAmanDitampilkan} daftarSekolah={pilihan?.sekolah || []} />
-              )}
-
-              {menu === "keuangan" && <HalamanKeuangan data={dataAmanDitampilkan} fokusBagian={fokusBagian} />}
-
-              {menu === "laporan" && <HalamanLaporan data={dataAmanDitampilkan} filter={filter} />}
             </>
           )}
         </main>
       </div>
 
-      {/* Dialog Notifikasi (menggunakan sumber peringatan yang sama persis) */}
-      <DialogAksesibel
-        terbuka={dialogAktif === "notifikasi"}
-        judul={`Notifikasi peringatan (${jumlahPeringatan})`}
-        onTutup={() => setDialogAktif("")}
-        lebar="lebar"
-      >
-        <PanelPerhatian
-          judul="Daftar lengkap peringatan periode aktif"
-          subjudul={`Cakupan: ${data?.filter.namaCakupan || ""} · ${data?.filter.labelBulan || ""}`}
-          peringatan={data?.peringatan || []}
-          statusData={data?.statusData || "lengkap"}
-          batas={0}
-          onPilihAksi={bukaDariPeringatan}
-        />
-      </DialogAksesibel>
+      {/* Dialog Ubah Filter (Terapkan, Batal, Atur ulang) */}
+      <DialogFilterPeriode
+        terbuka={filterDialogBuka}
+        pilihan={pilihan}
+        filterAktif={filter}
+        tampilkanSekolah={!(menu === "sekolah" && Boolean(detailSekolahId))}
+        onTerapkan={terapkanFilterDariDialog}
+        onAturUlang={aturUlangFilter}
+        onTutup={() => setFilterDialogBuka(false)}
+      />
 
-      {/* Dialog Bantuan istilah & rumus */}
+      {/* Dialog Notifikasi (memakai data peringatan yang sama dengan panel Dashboard) */}
       <DialogAksesibel
-        terbuka={dialogAktif === "bantuan"}
-        judul="Bantuan istilah & rumus Dashboard Yayasan"
-        onTutup={() => setDialogAktif("")}
+        terbuka={notifikasiBuka}
+        judul={`Notifikasi peringatan (${jumlahPeringatan})`}
+        onTutup={() => setNotifikasiBuka(false)}
         lebar="lebar"
       >
-        <dl className="y-glosarium">
-          <div>
-            <dt>Rombel (Rombongan Belajar)</dt>
-            <dd>
-              Kelompok kelas resmi siswa yang dikelola operator (contoh: XI PPLG 1). Berbeda dengan ruang mata
-              pelajaran yang dibuat guru.
-            </dd>
-          </div>
-          <div>
-            <dt>Saldo awal &amp; Saldo kas akhir</dt>
-            <dd>
-              Saldo awal adalah uang kas pada awal bulan laporan. Saldo akhir = Saldo awal + Pemasukan − Pengeluaran.
-              Saldo akhir satu bulan menjadi saldo awal bulan berikutnya.
-            </dd>
-          </div>
-          <div>
-            <dt>Surplus vs Defisit</dt>
-            <dd>
-              <strong>Surplus</strong> berarti pemasukan bulan tersebut lebih besar dari pengeluaran.{" "}
-              <strong>Defisit</strong> berarti pengeluaran bulan tersebut melebihi pemasukan. Defisit satu bulan tidak
-              otomatis berarti saldo kas habis jika saldo awal masih besar.
-            </dd>
-          </div>
-          <div>
-            <dt>Tunggakan SPP vs Belum jatuh tempo</dt>
-            <dd>
-              <strong>Menunggak</strong> adalah tagihan SPP siswa yang sudah melewati batas bayar.{" "}
-              <strong>Belum jatuh tempo</strong> adalah tagihan bulan berjalan yang belum melewati tenggat. Dalam
-              simulasi, satu siswa memiliki satu tagihan utuh per bulan tanpa cicilan, dan SPP yang lunas sudah
-              termasuk di dalam pemasukan kas.
-            </dd>
-          </div>
-          <div>
-            <dt>Persen (%) vs Poin persentase (pp)</dt>
-            <dd>
-              Pertumbuhan siswa memakai <strong>persen (%)</strong> relatif terhadap tahun lalu (mis. naik 5,3%).
-              Perubahan tingkat kehadiran memakai <strong>poin persentase</strong> agar tidak rancu (mis. dari 94% ke
-              86% berarti turun 8 poin persentase).
-            </dd>
-          </div>
-          <div>
-            <dt>Rasio siswa/guru vs Rata-rata isi rombel</dt>
-            <dd>
-              Rasio siswa per guru = total siswa ÷ total guru. Rata-rata isi rombel = total siswa ÷ jumlah rombel.
-            </dd>
-          </div>
-          <div>
-            <dt>Rumus gabungan yayasan (berbobot)</dt>
-            <dd>
-              Kehadiran = total hadir ÷ total kesempatan hadir. Pengumpulan = total jawaban masuk ÷ total tugas wajib.
-              Proporsi dinilai = total jawaban dinilai ÷ total jawaban masuk. Rata-rata nilai = total skor ÷ total
-              jawaban dinilai. Jika penyebut 0, tampil &ldquo;Belum ada data&rdquo;.
-            </dd>
-          </div>
-          <div>
-            <dt>Ambang peringatan simulasi</dt>
-            <dd>{pilihan?.aturanPeringatan?.catatan}</dd>
-          </div>
-        </dl>
+        <p className="y-subjudul y-notif-subjudul">
+          Cakupan: {data?.filter.namaCakupan || "-"} · {data?.filter.labelBulan || "-"}
+        </p>
+        <PanelPerhatian
+          judulKustom="Daftar lengkap peringatan"
+          peringatan={data?.peringatan || []}
+          ringkasanPeringatan={data?.ringkasanPeringatan}
+          statusData={data?.statusData || "lengkap"}
+          galat={galat}
+          batas={0}
+          tampilkanTooltip={tampilkanTooltip}
+          onPilihAksi={bukaDariPeringatan}
+          idPrefix="aksi-notif"
+        />
       </DialogAksesibel>
     </div>
   );

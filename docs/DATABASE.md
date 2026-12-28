@@ -7,7 +7,7 @@ Buka [diagram relasi](relasi.svg) di browser. Panah menunjuk ke tabel yang menyi
 1. Operator menambah siswa. React di src/page.jsx meneruskan formulir lewat src/api.js ke POST /api/sekolah. Hanya server yang membuka koneksi MariaDB.
 2. server.js memanggil db/layanan.js. Modul db/koneksi.js menyediakan pool lima koneksi dan membungkus operasi sebagai transaksi. Saat ada perubahan, layanan mengunci baris status_aplikasi dan memeriksa nomor revisi. Aksi gabung memeriksa ulang undangan terkini tanpa mewajibkan nomor revisi yang sama.
 3. db/pembacaan.js membaca data untuk simulasi. src/aksi.js memeriksa peran, rombel serta nama. db/penulisan.js membuat akun, siswa dan anggota_rombel, lalu mencatat aktivitas dan menaikkan revisi. Bila ada kegagalan, transaksi dibatalkan.
-4. Kelas yang mengacu ke rombel mengikuti daftar anggota saat ini. Buka ulang halaman guru setelah perubahan dari tab lain. src/sekolah.js menyusun tampilan per peran. Untuk membandingkan hasilnya dengan SQL, pilih database siakad_pkl dan jalankan bagian kedua [contoh kueri](../db/contoh-baca.sql).
+4. Kelas yang mengacu ke rombel mengikuti daftar anggota saat ini. Buka ulang halaman guru setelah perubahan dari tab lain. src/sekolah.js menyusun tampilan per peran. Untuk membandingkan hasilnya dengan SQL, pilih database uji sesuai kolom basis_data pada npm run db:check dan jalankan bagian kedua [contoh kueri](../db/contoh-baca.sql).
 5. Untuk memeriksa koneksi, gunakan GET /api/status. Jalankan **npm run db:check** untuk mengetahui nama database aktif, versi server, sumber data, revisi, dan jumlah data.
 
 ## Kamus 15 tabel
@@ -41,9 +41,9 @@ Kolom waktu DATETIME menggunakan UTC. Kolom DATE pembayaran tidak memakai jam. K
 
 ## Perubahan skema untuk tim
 
-Buat backup, lalu tambah migrasi dengan nomor berikutnya, misalnya 002_absensi.sql. Pertahankan file lama karena aplikasi memeriksa checksum setiap mulai. Akhiri setiap pernyataan dengan titik koma di akhir baris dan gunakan komentar satu baris tersendiri dengan dua tanda minus. Pakai DDL yang aman untuk dijalankan ulang karena perubahan struktur dapat berlaku meski pernyataan berikutnya gagal. Hindari DELIMITER dan prosedur tersimpan. Uji pada database baru dan salinan database sebelumnya.
+Buat backup, lalu tambah migrasi dengan nomor berikutnya, misalnya 005_absensi.sql jika 005 belum dipakai. Pertahankan file lama karena aplikasi memeriksa checksum setiap mulai. Akhiri setiap pernyataan dengan titik koma di akhir baris dan gunakan komentar satu baris tersendiri dengan dua tanda minus. Pakai DDL yang aman untuk dijalankan ulang karena perubahan struktur dapat berlaku meski pernyataan berikutnya gagal. Hindari DELIMITER dan prosedur tersimpan. Uji pada database baru dan salinan database sebelumnya.
 
-Perbarui db/pembacaan.js, db/penulisan.js, dan daftar tabel di db/transfer.js bila menambah data. Sesuaikan versi format cadangan jika ada kolom wajib baru. Perbarui diagram, contoh kueri, tes dan CATATAN.md. Jalankan npm test serta npm run test:db.
+Perbarui db/pembacaan.js, db/penulisan.js, dan daftar tabel di db/transfer.js bila menambah data. Sesuaikan versi format cadangan jika ada kolom wajib baru. Perbarui diagram, contoh kueri, tes dan CATATAN.md. Jalankan `npm test`. Batasi `npm run test:db` pada database sekali pakai karena [bug pembersihan riwayat](REVIEW-MVP.md).
 
 ## Batas sebelum digunakan di sekolah
 
